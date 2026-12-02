@@ -75,8 +75,8 @@ function draw() {
   // 섬 2개 + 간극
   for (const id of ['p1', 'p2']) { const a = Sim.islandX(id); box(a[0], C.TOP, a[1] - a[0], C.BOT - C.TOP, id === 'p1' ? '#2a1c1c' : '#1c2630'); }
   for (const z of s.zones) { const a = Sim.islandX(z.id); box(a[0], C.TOP, a[1] - a[0], C.BOT - C.TOP, z.f < 1 ? 'rgba(77,153,255,.25)' : 'rgba(255,90,90,.25)');
-    // 탄이 이 섬으로 흐르는 방향(P1 섬 <, P2 섬 >)의 무늬를 깔아 가속/감속 장판을 표시
-    const ch = z.id === 'p1' ? '<' : '>', col = z.f < 1 ? 'rgba(120,180,255,.5)' : 'rgba(255,130,130,.5)';
+    // 가속도 방향 무늬: 탄은 P1 섬으로 왼쪽(<), P2 섬으로 오른쪽(>)으로 흐름. 가속은 그 방향, 감속은 반대
+    const ch = (z.id === 'p1') === (z.f > 1) ? '<' : '>', col = z.f < 1 ? 'rgba(120,180,255,.5)' : 'rgba(255,130,130,.5)';
     for (let x = a[0] + 20; x < a[1]; x += 40) for (let y = C.TOP + 20; y < C.BOT; y += 40) txt(ch, x, y, 28, col, 'center', true);
   }
   // 연기·탄·플레이어·레이저·이펙트
