@@ -35,4 +35,4 @@
 
 ## 저장소
 
-- **작업 후엔 항상 커밋 & 푸시** (`origin/main`, https://github.com/mshyuk999-stack/TCGShooter). `Unity/`·`ASSETS.md`는 `.gitignore`로 제외(웹판만 올림)
+- 팀 프로젝트: **커밋·푸시는 반드시 사용자에게 먼저 확인받고 한다** (자동으로 하지 않는다). 대상은 `origin/main` (https://github.com/mshyuk999-stack/TCGShooter). `Unity/`·`ASSETS.md`는 `.gitignore`로 제외(웹판만 올림)
