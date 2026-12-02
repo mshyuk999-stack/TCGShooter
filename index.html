@@ -45,7 +45,6 @@ addEventListener('keydown', e => {
   const c = norm(e.code);
   initAudio();
   if (c === 'Backquote') { e.preventDefault(); if (!e.repeat) toggleCheat(); return; }
-  if (cheatOpen) return; // 치트 창이 열려 있으면 게임 입력 무시
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Slash', 'Space'].includes(c)) e.preventDefault();
   if (!e.repeat) pressed.add(c);
   held.add(c);
@@ -73,7 +72,6 @@ function frame(now) {
   if (pressed.has('F2')) { vsAI = !vsAI; s = Sim.makeState(); ai = Sim.newAi(); }
   if (menu) { if (pressed.has('Digit1')) start(true); else if (pressed.has('Digit2')) start(false); }
   else if (s.over) { if (pressed.has('Enter')) { menu = true; } }
-  else if (cheatOpen) { /* 치트 창 중엔 정지 */ }
   else if (pressed.has('Escape')) paused = !paused;
   else if (paused && pressed.has('Enter')) paused = false;
   else if (!menu && !paused) Sim.step(s, dt, readInp(KEYS.p1), vsAI ? Sim.aiInput(s, s.p2, ai) : readInp(KEYS.p2));
@@ -177,7 +175,7 @@ function hand(p, k, x0) {
   }
 }
 
-// ── 치트 창: ` (백틱)로 열기/닫기. 열려 있는 동안 게임 정지 ──
+// ── 치트 창: ` (백틱)로 열기/닫기. 열려 있어도 게임은 계속 진행 ──
 let cheatOpen = false;
 const ch = document.getElementById('cheat');
 function toggleCheat() { cheatOpen = !cheatOpen; ch.style.display = cheatOpen ? 'block' : 'none'; held.clear(); if (cheatOpen) document.activeElement.blur(); }
