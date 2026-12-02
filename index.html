@@ -119,6 +119,20 @@ function draw() {
   if (menu) dim(0.8, '모드 선택', ['1: AI 대전 (P2=AI)', '2: 로컬 2인']);
 }
 
+// 카드 배경 도트 아이콘: 8x8, 한 줄 = 16진 2자리(MSB가 왼쪽). Unity GameView.cs의 Icons와 동일 — 바꾸면 양쪽 수정
+const ICONS = {
+  A01: '000000DBDB000000', A02: '00DB00000000DB00', A03: '3C7EFFFFFFFF7E3C', A04: '030C30FFC0300C03', A05: '1818000018181818', A06: '1818181818001818',
+  A07: '3844041820404438', A08: '8210480124801241', A09: '8142241818181818', A10: '4444001111004444', A11: 'FE027A4A5A407E00', A12: '2424FF2424FF2424',
+  A13: '00007EFFFF7E0000', A14: '3C4281818181423C', A15: '0E1C387E0C183020', A16: '3C7EDBDB7E3C3C24', A17: '0066990000669900', A18: '030C30C0300C030C', A19: '00FF00FF00FF0000',
+  S01: '187E425A5A42427E', S02: '00CC66333366CC00', S03: '181818FFFF181818', S04: 'F888889FF111111F', S05: 'FF422418182442FF', S06: '18183C3C7E7E7E3C',
+  S07: '183C66C3183C66C3', S08: '3C42818181E1423C', S09: '185A3CE7E73C5A18', S10: '18DB7E3C3C7EDB18', S11: 'FC849F91F1111F00', S12: '7EFFFFFF7E7E3C18',
+  T01: '18183C7E7E3C007E', T02: '10307FFF7F301000', T03: '6699996666999966', T04: '8142241818244281', T05: '3C6291898583423C', T06: '3C4E8F8F8F8F4E3C', T07: '7E0101012161FF60', T08: '0818103020301808',
+};
+function icon(id, cx, cy, px) {
+  const h = ICONS[id]; if (!h) return;
+  for (let r = 0; r < 8; r++) { const b = parseInt(h.substr(r * 2, 2), 16); for (let c = 0; c < 8; c++) if (b & (128 >> c)) box(cx + (c - 4) * px, cy + (r - 4) * px, px, px, 'rgba(255,255,255,.16)'); }
+}
+
 function hand(p, k, x0) {
   const Wc = 84, G = 4, Y = 602, H = 72, full = C.HAND * (Wc + G) - G;
   box(x0, 572, full, 26, '#33334a'); box(x0, 572, full * p.mana / C.MANA_MAX, 26, '#408cbf');
@@ -127,6 +141,7 @@ function hand(p, k, x0) {
   for (let i = 0; i < C.HAND; i++) {
     const x = x0 + i * (Wc + G), c = i < p.hand.length ? Sim.Cards[p.hand[i]] : null, dim = c && p.mana < c.cost;
     box(x, Y, Wc, H, !c ? '#222' : dim ? '#383838' : KIND[c.kind]);
+    if (c) icon(c.id, x + Wc / 2, Y + H / 2, 8);
     const bc = i === sel ? (p.fail > 0 ? '#f33' : '#ff0') : '#555';
     box(x, Y, Wc, 2, bc); box(x, Y + H - 2, Wc, 2, bc); box(x, Y, 2, H, bc); box(x + Wc - 2, Y, 2, H, bc);
     if (c) { txt(c.name + (c.exhaust ? '※' : ''), x + Wc / 2, Y + 48, 16, dim ? '#999' : '#fff', 'center'); txt(String(c.cost), x + 6, Y + 14, 15, dim ? '#999' : '#6bd6ff'); }
