@@ -203,8 +203,8 @@ function draw() {
   for (const [p, x, al] of [[s.p1, 20, 'left'], [s.p2, 1260, 'right']])
     txt(`${p.id.toUpperCase()}  ${'♥'.repeat(p.lives)}${'♡'.repeat(C.LIVES - p.lives)}  함정 ${'●'.repeat(p.traps.length)}${'○'.repeat(C.TRAPS - p.traps.length)}${p.freeze > 0 ? ' 빙결' : ''}`, x, 30, 22, '#fff', al);
   for (const p of [s.p1, s.p2]) {
-    let x = p.id === 'p1' ? 20 : 1260 - 52;
-    for (const [on, t, c] of [[p.boost, '강화', '#ff9e1a'], [p.copy, '복사', '#2ed4a8']]) if (on) { box(x, 68, 52, 24, c); txt(t, x + 26, 80, 16, '#000', 'center'); x += p.id === 'p1' ? 58 : -58; }
+    let x = p.id === 'p1' ? 20 : 1260 - 68;
+    for (const [on, t, c] of [[p.boost, '강화', '#ff9e1a'], [p.copy, '복사', '#2ed4a8'], [p.ref > 0, '정제 ' + Math.ceil(p.ref), '#4da6ff']]) if (on) { box(x, 68, 68, 24, c); txt(t, x + 34, 80, 16, '#000', 'center'); x += p.id === 'p1' ? 74 : -74; }
     const a = Sim.islandX(p.id); let k = 0;
     for (const n of s.notes.filter(n => n.victim === p.id).slice(-3)) txt(n.txt, (a[0] + a[1]) / 2, 120 + k++ * 32, 24, '#b36bff', 'center', true);
   }
@@ -227,7 +227,7 @@ const ICONS = {
   A07: '3844041820404438', A08: '8210480124801241', A09: '8142241818181818', A10: '4444001111004444', A11: 'FE027A4A5A407E00', A12: '2424FF2424FF2424',
   A13: '00007EFFFF7E0000', A14: '3C4281818181423C', A15: '0E1C387E0C183020', A16: '3C7EDBDB7E3C3C24', A17: '0066990000669900', A18: '030C30C0300C030C', A19: '00FF00FF00FF0000',
   S01: '187E425A5A42427E', S02: '00CC66333366CC00', S03: '181818FFFF181818', S04: 'F888889FF111111F', S05: 'FF422418182442FF', S06: '18183C3C7E7E7E3C',
-  S07: '183C66C3183C66C3', S08: '3C42818181E1423C', S09: '185A3CE7E73C5A18', S10: '18DB7E3C3C7EDB18', S11: 'FC849F91F1111F00', S12: '7EFFFFFF7E7E3C18',
+  S07: '183C66C3183C66C3', S08: '3C42818181E1423C', S09: '185A3CE7E73C5A18', S10: '18DB7E3C3C7EDB18', S11: 'FC849F91F1111F00', S12: '7EFFFFFF7E7E3C18', S13: '3C7EFFFFFF7E3C18',
   T01: '18183C7E7E3C007E', T02: '10307FFF7F301000', T03: '6699996666999966', T04: '8142241818244281', T05: '3C6291898583423C', T06: '3C4E8F8F8F8F4E3C', T07: '7E0101012161FF60', T08: '0818103020301808',
 };
 function icon(id, cx, cy, px) {

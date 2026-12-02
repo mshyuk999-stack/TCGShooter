@@ -2,7 +2,7 @@
 const assert = require('assert'), fs = require('fs'), Sim = require('./sim.js');
 Sim.init(fs.readFileSync('cards.csv', 'utf8'));
 const C = Sim.C, ids = Object.keys(Sim.Cards);
-assert.strictEqual(ids.length, 39, '카드 39장');
+assert.strictEqual(ids.length, 40, '카드 40장');
 
 // 카드 하나씩: 발동 후 5초 진행해도 예외 없고 탄 수는 상한 이하
 for (const id of ids) {

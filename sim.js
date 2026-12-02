@@ -1,7 +1,7 @@
 // 순수 게임 로직(웹판). Unity/Assets/Scripts/Sim.cs의 JS 포팅 — 규칙을 바꾸면 양쪽을 함께 고친다. 좌표는 픽셀(x 0..1280, y 105..525 섬).
 // 브라우저: <script src="sim.js"> → 전역 Sim. Node: require('./sim.js').
 (function (root) {
-  const C = { W: 1280, H: 720, TOP: 105, BOT: 525, ISLAND_W: 440, TIME: 180, INV: 2, PLAYER_R: 14, BULLET_R: 6, BIG_R: 18, MOVE: 260, DASH: 120, DASH_T: 0.3, INV_CARD: 4,
+  const C = { W: 1280, H: 720, TOP: 105, BOT: 525, ISLAND_W: 440, TIME: 180, INV: 2, PLAYER_R: 14, BULLET_R: 6, BIG_R: 18, MOVE: 260, DASH: 120, DASH_T: 0.3, INV_CARD: 4, REF_T: 70, REF_EVERY: 8.5,
     LIVES: 3, MAX_BULLETS: 1000, MANA0: 3, MANA_MAX: 9, HAND: 7, START: 5, TRAPS: 3, RC: [2, 4, 6, 8, 9] };
   const Span = C.BOT - C.TOP, GAP = 70, PI = Math.PI;
   const dirOf = p => p.dirV || (p.id === 'p1' ? 1 : -1);
@@ -50,7 +50,7 @@
     for (let i = C.MAX_BULLETS - 1; i >= 0; i--) s.free.push(i);
     const mk = id => {
       const a = islandX(id);
-      const p = { id, x: (a[0] + a[1]) / 2, y: (C.TOP + C.BOT) / 2, dirV: 0, lives: C.LIVES, pend: 0, rc: 0, sel: 0, inv: 0, mana: C.MANA0, freeze: 0, fail: 0, boost: false, copy: false,
+      const p = { id, x: (a[0] + a[1]) / 2, y: (C.TOP + C.BOT) / 2, dirV: 0, lives: C.LIVES, pend: 0, rc: 0, sel: 0, inv: 0, mana: C.MANA0, freeze: 0, fail: 0, boost: false, copy: false, ref: 0, refAcc: 0,
         deck: Deck.slice(), hand: [], grave: [], gone: [], traps: [], dash: { t: 0, vx: 0, vy: 0 } };
       shuffle(p.deck);
       for (let i = 0; i < C.START; i++) draw1(p);
@@ -193,6 +193,7 @@
       case 'S09': { const ab = islandX(p.id); for (const x of s.pool) if (x.active && x.owner !== p.id && x.x >= ab[0] && x.x <= ab[1]) release(s, x); break; }
       case 'S10': f.freeze = Math.max(f.freeze, 1.5); break;
       case 'S11': pl.copy = true; break;
+      case 'S13': pl.ref = C.REF_T; break; // 재사용 시 지속시간 갱신(중첩 불가)
       case 'S12': pl.inv = Math.max(pl.inv, C.INV_CARD); break;
     }
   }
@@ -281,6 +282,7 @@
       p.y = Math.min(C.BOT - r, Math.max(C.TOP + r, p.y + vy * mdt));
       p.inv = Math.max(0, p.inv - dt);
       p.mana = Math.min(C.MANA_MAX, p.mana + rate * dt);
+      if (p.ref > 0) { const u = Math.min(dt, p.ref); p.ref -= u; p.refAcc += u; for (; p.refAcc >= C.REF_EVERY; p.refAcc -= C.REF_EVERY) p.mana = Math.min(C.MANA_MAX, p.mana + 1); if (p.ref <= 0) p.refAcc = 0; }
       const again = inp.sel >= 0 && inp.sel === p.sel;
       if (inp.sel >= 0) p.sel = inp.sel;
       p.fail = Math.max(0, p.fail - dt);
@@ -355,6 +357,7 @@
         case 'S01': return p.mana <= 5;
         case 'S02': return danger < 40;
         case 'S12': return danger < 40 && p.inv < 1;
+        case 'S13': return p.ref < 1 && p.mana <= 8;
         case 'S09': return bs.length > 40;
         case 'S04': return p.hand.length <= 3;
         case 'S03': case 'S11': return atk;
