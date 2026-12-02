@@ -76,7 +76,7 @@ function frame(now) {
   else if (paused && pressed.has('Enter')) paused = false;
   else if (paused && pressed.has('KeyR')) { paused = false; menu = true; }
   else if (!menu && !paused) Sim.step(s, dt, readInp(KEYS.p1), vsAI ? Sim.aiInput(s, s.p2, ai) : readInp(KEYS.p2));
-  for (const e of s.ev) SFX[e]?.();
+  for (const e of s.ev) { SFX[e]?.(); if (e === 'hit') shake = 14; }
   s.ev.length = 0;
   pressed.clear();
   draw();
@@ -89,10 +89,74 @@ function txt(t, x, y, size, color, align = 'left', bold = false) {
 const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 const circle = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
 
+// ── 스타2 "미사일 피하기" 풍 비주얼: 금속 바닥 섬 + 리벳 벽 + 불꽃 꼬리 미사일 + 선택 링/초록 체력바 ──
+// 배경은 한 번만 오프스크린에 그려 재사용(성능). 게임 로직과 무관한 순수 그리기.
+const bgCv = document.createElement('canvas'); bgCv.width = C.W; bgCv.height = C.H;
+(function () {
+  const b = bgCv.getContext('2d'), T = C.TOP, B = C.BOT, H = C.H, W = C.W;
+  const lg = (y0, y1, stops) => { const q = b.createLinearGradient(0, y0, 0, y1); stops.forEach(([o, c]) => q.addColorStop(o, c)); return q; };
+  b.fillStyle = lg(0, H, [[0, '#06070e'], [1, '#0d0a12']]); b.fillRect(0, 0, W, H);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // 고정 시드: 별이 매번 같은 자리
+  for (let i = 0; i < 90; i++) { b.fillStyle = `rgba(190,210,255,${0.1 + rnd() * 0.35})`; b.fillRect(rnd() * W, rnd() * H, 1 + (rnd() < 0.15), 1 + (rnd() < 0.15)); }
+  for (const id of ['p1', 'p2']) {
+    const [x0, x1] = Sim.islandX(id), w = x1 - x0, tint = id === 'p1' ? '255,110,70' : '70,160,255';
+    b.save(); b.beginPath(); b.rect(x0, T, w, B - T); b.clip();
+    b.fillStyle = '#1b1e26'; b.fillRect(x0, T, w, B - T);
+    for (let y = T, j = 0; y < B; y += 42, j++) for (let x = x0, i = 0; x < x1; x += 42, i++) { b.fillStyle = (i + j) % 2 ? '#20232c' : '#191b22'; b.fillRect(x, y, 42, 42); }
+    b.strokeStyle = 'rgba(0,0,0,.55)'; b.lineWidth = 1; b.beginPath(); // 다이아몬드 플레이트 이음매
+    for (let k = -B; k < w + B; k += 42) { b.moveTo(x0 + k, T); b.lineTo(x0 + k + (B - T), B); b.moveTo(x0 + k + (B - T), T); b.lineTo(x0 + k, B); }
+    b.stroke();
+    const sh = b.createLinearGradient(0, T, 0, B); sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(.25, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.35)');
+    b.fillStyle = sh; b.fillRect(x0, T, w, B - T);
+    b.fillStyle = `rgba(${tint},.07)`; b.fillRect(x0, T, w, B - T); // 진영 색 살짝
+    const ex = id === 'p1' ? x1 - 3 : x0, eg = b.createLinearGradient(id === 'p1' ? x1 - 36 : x1 - w + 36, 0, id === 'p1' ? x1 : x0, 0);
+    eg.addColorStop(0, `rgba(${tint},0)`); eg.addColorStop(1, `rgba(${tint},.35)`); b.fillStyle = eg; b.fillRect(id === 'p1' ? x1 - 36 : x0, T, 36, B - T);
+    b.fillStyle = `rgba(${tint},.9)`; b.fillRect(ex, T, 3, B - T); // 간극 쪽 가장자리 발광선
+    b.restore();
+    // 뒷벽(리벳 패널) — 위쪽 + 앞 테두리 — 아래쪽
+    b.fillStyle = lg(T - 36, T, [[0, '#3a3d46'], [.55, '#262932'], [1, '#14161b']]); b.fillRect(x0, T - 36, w, 36);
+    b.fillStyle = 'rgba(255,255,255,.18)'; b.fillRect(x0, T - 36, w, 2); b.fillStyle = 'rgba(0,0,0,.6)'; b.fillRect(x0, T - 3, w, 3);
+    for (let x = x0 + 60; x < x1; x += 60) { b.fillStyle = 'rgba(0,0,0,.45)'; b.fillRect(x, T - 36, 2, 33); b.fillStyle = '#7b8090'; b.fillRect(x - 12, T - 20, 3, 3); b.fillRect(x + 8, T - 20, 3, 3); }
+    b.fillStyle = lg(B, B + 22, [[0, '#4a4e5a'], [.2, '#2b2e37'], [1, '#0e0f13']]); b.fillRect(x0, B, w, 22);
+    b.fillStyle = `rgba(${tint},.5)`; b.fillRect(x0, B, w, 2);
+    for (let x = x0 + 30; x < x1; x += 60) { b.fillStyle = '#6f7482'; b.fillRect(x, B + 10, 3, 3); }
+  }
+  const [, gx0] = Sim.islandX('p1'), [gx1] = Sim.islandX('p2'); // 간극: 어두운 심연 + 가장자리 그림자
+  const vg = b.createRadialGradient(W / 2, (T + B) / 2, 10, W / 2, (T + B) / 2, 260); vg.addColorStop(0, 'rgba(60,40,90,.28)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+  b.fillStyle = vg; b.fillRect(gx0, T, gx1 - gx0, B - T);
+})();
+// 불꽃 꼬리(P1 주황·P2 청백) — 가산합성으로 겹칠수록 밝게
+const FIRE = { p1: ['rgba(255,80,20,.22)', 'rgba(255,165,40,.45)'], p2: ['rgba(30,130,255,.22)', 'rgba(110,220,255,.45)'] };
+function trails(owner, k, wk, lk) { // 한 레이어를 경로 하나로 모아 한 번에 채움
+  g.beginPath(); let n = 0;
+  for (const b of s.pool) if (b.active && b.owner === owner) {
+    const sp = Math.hypot(b.vx, b.vy); if (sp < 1) continue;
+    const ux = b.vx / sp, uy = b.vy / sp, L = Math.min(80, 16 + sp * 0.13) * lk, w = b.r * wk * 1.15;
+    g.moveTo(b.x + uy * w, b.y - ux * w); g.lineTo(b.x - uy * w, b.y + ux * w); g.lineTo(b.x - ux * L, b.y - uy * L); n++;
+  }
+  return n;
+}
+function drawBullets() {
+  g.globalCompositeOperation = 'lighter';
+  for (const id of ['p1', 'p2']) {
+    for (const [wk, lk, c] of [[1.5, 1, FIRE[id][0]], [1, 0.7, FIRE[id][1]], [0.45, 0.42, 'rgba(255,255,230,.8)']]) { if (trails(id, 0, wk, lk)) { g.fillStyle = c; g.fill(); } }
+    g.beginPath(); for (const b of s.pool) if (b.active && b.owner === id) { g.moveTo(b.x + b.r * 2.4, b.y); g.arc(b.x, b.y, b.r * 2.4, 0, 7); } // 머리 글로우
+    g.fillStyle = FIRE[id][0]; g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+  for (const b of s.pool) if (b.active) { circle(b.x, b.y, b.r + 1.5, COL[b.owner][0]); circle(b.x, b.y, b.r * 0.55, '#fff'); } // 가독성: 색 테두리 + 흰 심지
+}
+function panel(x, y, w, h, accent) { // 스타2 UI풍: 어두운 청색 패널 + 얇은 발광 테두리
+  const q = g.createLinearGradient(0, y, 0, y + h); q.addColorStop(0, 'rgba(20,40,72,.92)'); q.addColorStop(1, 'rgba(6,12,28,.92)');
+  g.fillStyle = q; g.fillRect(x, y, w, h); g.strokeStyle = accent; g.lineWidth = 1.5; g.strokeRect(x + .5, y + .5, w - 1, h - 1);
+  g.fillStyle = accent; g.globalAlpha = .35; g.fillRect(x, y, w, 2); g.globalAlpha = 1;
+}
+let shake = 0;
+
 function draw() {
-  box(0, 0, C.W, C.H, '#05050d');
-  // 섬 2개 + 간극
-  for (const id of ['p1', 'p2']) { const a = Sim.islandX(id); box(a[0], C.TOP, a[1] - a[0], C.BOT - C.TOP, id === 'p1' ? '#2a1c1c' : '#1c2630'); }
+  g.save();
+  if (shake > 0) { g.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake = Math.max(0, shake - 1.2); }
+  g.drawImage(bgCv, 0, 0);
   for (const z of s.zones) { const a = Sim.islandX(z.id); box(a[0], C.TOP, a[1] - a[0], C.BOT - C.TOP, z.f < 1 ? 'rgba(77,153,255,.25)' : 'rgba(255,90,90,.25)');
     // 가속도 방향 무늬: 탄은 P1 섬으로 왼쪽(<), P2 섬으로 오른쪽(>)으로 흐름. 가속은 그 방향, 감속은 반대
     const ch = (z.id === 'p1') === (z.f > 1) ? '<' : '>', col = z.f < 1 ? 'rgba(120,180,255,.5)' : 'rgba(255,130,130,.5)';
@@ -101,26 +165,37 @@ function draw() {
   // 연기·탄·플레이어·레이저·이펙트
   for (const q of s.smokes) { g.globalAlpha = 0.3 * (1 - q.age / q.life); circle(q.x, q.y, q.r * (1 + 1.6 * q.age / q.life), q.owner === 'p1' ? '#c9a5a5' : '#a5bccb'); }
   g.globalAlpha = 1;
-  for (const b of s.pool) if (b.active) { circle(b.x, b.y, b.r + 2, COL[b.owner][0]); circle(b.x, b.y, b.r * 0.55, '#fff'); } // 테두리색 + 흰 심지로 어두운 배경에서도 잘 보이게
-  for (const f of s.fxs) {
+  drawBullets();
+  for (const f of s.fxs) { // 레이저: 예고(깜빡이는 붉은 띠) → 발사(노란 광선 + 발광)
     const hot = s.el >= f.hot;
-    box(f.x, f.y, f.w, f.h, hot ? 'rgba(255,230,40,.8)' : `rgba(255,64,64,${0.15 + 0.15 * Math.sin(s.el * 20)})`);
-    if (hot) box(f.x, f.y + f.h * 0.3, f.w, f.h * 0.4, 'rgba(255,255,255,.85)');
+    if (hot) { g.shadowColor = '#ffb020'; g.shadowBlur = 24; }
+    box(f.x, f.y, f.w, f.h, hot ? 'rgba(255,200,40,.85)' : `rgba(255,64,64,${0.15 + 0.15 * Math.sin(s.el * 20)})`);
+    g.shadowBlur = 0;
+    if (hot) box(f.x, f.y + f.h * 0.3, f.w, f.h * 0.4, 'rgba(255,255,255,.9)');
   }
   for (const p of [s.p1, s.p2]) {
-    if (p.inv > 0 && Math.floor(p.inv * 10) % 2 === 1) continue;
-    circle(p.x, p.y, C.PLAYER_R, COL[p.id][0]);
-    box(p.x + Sim.dirOf(p) * 8 - 3, p.y - 3, 6, 6, '#fff'); // 바라보는 방향 표시
+    const R = C.PLAYER_R, col = COL[p.id][0], blink = p.inv > 0 && Math.floor(p.inv * 10) % 2 === 1;
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(p.x, p.y + 12, R + 3, (R + 3) * .45, 0, 0, 7); g.fill(); // 그림자
+    g.strokeStyle = col; g.lineWidth = 2; g.globalAlpha = .9; g.beginPath(); g.ellipse(p.x, p.y + 10, R + 9, (R + 9) * .5, 0, 0, 7); g.stroke(); g.globalAlpha = 1; // 스타식 선택 링
+    if (!blink) {
+      const rg = g.createRadialGradient(p.x - 4, p.y - 5, 2, p.x, p.y, R); rg.addColorStop(0, COL[p.id][1]); rg.addColorStop(1, col);
+      g.fillStyle = rg; g.beginPath(); g.arc(p.x, p.y, R, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1.5; g.stroke();
+      box(p.x + Sim.dirOf(p) * 8 - 3, p.y - 3, 6, 6, '#fff'); // 바라보는 방향 표시
+    }
+    for (let i = 0; i < C.LIVES; i++) { const x = p.x + (i - C.LIVES / 2) * 11; box(x - 1, p.y - R - 17, 10, 6, '#000'); box(x, p.y - R - 16, 8, 4, i < p.lives ? '#38e046' : '#2a2f2a'); } // 초록 체력바(생명 칸)
+    if (p.freeze > 0) { g.fillStyle = 'rgba(140,220,255,.45)'; g.beginPath(); g.arc(p.x, p.y, R + 4, 0, 7); g.fill(); }
   }
-  for (const q of s.vfxs) {
+  g.globalCompositeOperation = 'lighter';
+  for (const q of s.vfxs) { // 폭발 파편·링은 가산합성으로 번쩍이게
     const k = 1 - q.age / q.life; g.globalAlpha = k; const c = COL[q.owner][q.col % 2];
-    if (q.ring > 0) { g.strokeStyle = c; g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, q.ring * (1 - k * k), 0, 7); g.stroke(); }
-    else box(q.x - 2, q.y - 2, 4, 4, c);
+    if (q.ring > 0) { g.strokeStyle = c; g.lineWidth = 4; g.beginPath(); g.arc(q.x, q.y, q.ring * (1 - k * k), 0, 7); g.stroke(); }
+    else { circle(q.x, q.y, 6 * k + 2, c); box(q.x - 1.5, q.y - 1.5, 3, 3, '#fff'); }
   }
-  g.globalAlpha = 1;
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   for (const q of s.pops) txt('-♥', q.x, q.y - 24 - (1 - (q.until - s.el)) * 30, 22, '#ff4d6e', 'center');
 
-  // 상단 HUD
+  // 상단 HUD (스타2 "팀 남은 목숨" 패널 느낌)
+  panel(450, 8, 380, 42, '#4aa8ff'); panel(10, 8, 330, 42, COL.p1[0]); panel(940, 8, 330, 42, COL.p2[0]);
   txt(`${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}   탄 ${s.active}/${C.MAX_BULLETS}${Sim.mult(s.el) > 1 ? '   +' + Math.round((Sim.mult(s.el) - 1) * 100) + '%' : ''}`, 640, 30, 22, '#fff', 'center');
   txt('F2: ' + (vsAI ? 'AI 대전 (P2=AI)' : '로컬 2인') + '   Esc: 일시정지   카드: 슬롯 키 한 번=선택, 한 번 더=발동', 640, 58, 13, '#888', 'center');
   txt('이동: 방향키 (↑←↓→)', 20, 54, 13, '#aaa', 'left');
@@ -135,13 +210,15 @@ function draw() {
   }
 
   // 하단 HUD: 마나·핸드
-  box(0, 568, C.W, 152, '#12121a');
+  const hg = g.createLinearGradient(0, 566, 0, C.H); hg.addColorStop(0, '#2a3350'); hg.addColorStop(.06, '#151b2e'); hg.addColorStop(1, '#080a12');
+  g.fillStyle = hg; g.fillRect(0, 566, C.W, 154); box(0, 566, C.W, 2, '#4aa8ff'); box(0, 568, C.W, 1, 'rgba(255,255,255,.25)');
   hand(s.p1, KEYS.p1, 14); hand(s.p2, KEYS.p2, C.W - 14 - (C.HAND * 88 - 4));
 
   const dim = (a, t, sub) => { box(0, 0, C.W, C.H, `rgba(0,0,0,${a})`); txt(t, 640, 300, 36, '#fff', 'center'); sub.forEach((l, i) => txt(l, 640, 360 + i * 40, i ? 22 : 24, '#fff', 'center')); };
   if (s.over) { box(0, 280, C.W, 140, 'rgba(0,0,0,.6)'); txt(s.result === 'draw' ? '무승부' : s.result.toUpperCase() + ' 승리', 640, 340, 36, '#fff', 'center'); txt('Enter: 다시 시작 (모드 선택)', 640, 385, 18, '#fff', 'center'); }
   if (paused) dim(0.7, '일시정지', ['Enter: 이어하기', 'R: 모드 선택(다시 시작)']);
   if (menu) dim(0.8, '모드 선택', ['1: AI 대전 (P2=AI)', '2: 로컬 2인']);
+  g.restore();
 }
 
 // 카드 배경 도트 아이콘: 8x8, 한 줄 = 16진 2자리(MSB가 왼쪽). Unity GameView.cs의 Icons와 동일 — 바꾸면 양쪽 수정
@@ -160,7 +237,9 @@ function icon(id, cx, cy, px) {
 
 function hand(p, k, x0) {
   const Wc = 84, G = 4, Y = 602, H = 72, full = C.HAND * (Wc + G) - G;
-  box(x0, 572, full, 26, '#33334a'); box(x0, 572, full * p.mana / C.MANA_MAX, 26, '#408cbf');
+  box(x0, 572, full, 26, '#1a1d2e'); const mg = g.createLinearGradient(0, 572, 0, 598); mg.addColorStop(0, '#6fd0ff'); mg.addColorStop(1, '#2468b8');
+  g.fillStyle = mg; g.fillRect(x0, 572, full * p.mana / C.MANA_MAX, 26);
+  for (let i = 1; i < C.MANA_MAX; i++) box(x0 + full * i / C.MANA_MAX, 572, 1, 26, 'rgba(0,0,0,.45)'); // 마나 1칸 눈금
   txt(`마나 ${p.mana.toFixed(1)}/${C.MANA_MAX}  덱 ${p.deck.length} 무덤 ${p.grave.length}${p.pend > 0 ? ' 드로보류 ' + p.pend : ''}  재구성(${label(k.redraw)}) ${Sim.redrawCost(p)}`, x0 + 6, 585, 14, '#fff');
   const sel = Math.min(p.sel, p.hand.length - 1);
   for (let i = 0; i < C.HAND; i++) {
