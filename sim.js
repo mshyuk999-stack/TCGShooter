@@ -246,7 +246,7 @@
       const m = mult(s.el), bullet = c.kind === 'atk' && !c.zone, twice = bullet && p.boost;
       if (twice) p.boost = false;
       if (c.kind !== 'trap') fire(s, id, p, m, inp, twice); else muzzle(s, id, p);
-      if (bullet && p.copy) {
+      if (bullet && p.copy && id !== 'A14') { // A14는 상대 둘레 링이라 뒤쪽 복사 불가(복사본이 중앙선 컷에 전부 지워졌음) → 버프 유지
         p.copy = false;
         const d = -dirOf(p), orig = s.cur; s.cur = ++s.ser;
         s.cuts.set(s.cur, { x: C.W / 2, d });
