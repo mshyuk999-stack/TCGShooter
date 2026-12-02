@@ -333,6 +333,7 @@
     const o = foe(s, p), ab = islandX(p.id), r = C.PLAYER_R, inp = newInp();
     const bs = s.pool.filter(x => x.active && x.owner === o.id && Math.abs(x.x - p.x) < 300);
     let best = -1e9, danger = 1e9;
+    const mins = {};
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
       const L = Math.hypot(dx, dy) || 1; let min = 1e9, qx = 0, qy = 0;
       for (let k = 1; k <= 6; k++) {
@@ -340,10 +341,27 @@
         qx = clamp(p.x + dx / L * C.MOVE * t, ab[0] + r, ab[1] - r); qy = clamp(p.y + dy / L * C.MOVE * t, C.TOP + r, C.BOT - r);
         for (const x of bs) min = Math.min(min, Math.hypot(x.x + x.vx * t - qx, x.y + x.vy * t - qy) - x.r);
       }
+      mins[dx + ',' + dy] = min;
       if (dx === 0 && dy === 0) danger = min;
       const sc = Math.min(min, 80) - 0.02 * Math.hypot(qx - (ab[0] + ab[1]) / 2, qy - (C.TOP + C.BOT) / 2);
       if (sc > best) { best = sc; inp.dx = dx; inp.dy = dy; }
     }
+    // 배회: 위협이 없으면 상대 x에서 먼 쪽(자기 섬 바깥쪽)을 오가며 이동 + 무작위 멈춤. 위협이 있으면 위 회피 입력이 우선(멈춤 중에도 회피)
+    const wd = ai.w || (ai.w = { until: 0, tx: p.x, ty: p.y, idle: false });
+    if (s.el + 5 < wd.until) wd.until = 0; // 재시작 대비
+    if (s.el >= wd.until) {
+      if (!wd.idle && Math.random() < 0.35) { wd.idle = true; wd.until = s.el + rnd(0.3, 1.1); } // 이동 중 가끔 멈춤
+      else {
+        wd.idle = false; wd.until = s.el + rnd(0.5, 1.6);
+        const away = p.x >= o.x ? 1 : -1, far = away > 0 ? ab[1] - r : ab[0] + r, span = ab[1] - ab[0] - 2 * r;
+        wd.tx = far - away * rnd(0, 0.6) * span; // 상대와 먼 쪽 60% 구간에서 목표 선택
+        wd.ty = rnd(C.TOP + r, C.BOT - r);
+      }
+    }
+    let wx = 0, wy = 0;
+    if (!wd.idle) { wx = Math.abs(wd.tx - p.x) > 8 ? Math.sign(wd.tx - p.x) : 0; wy = Math.abs(wd.ty - p.y) > 8 ? Math.sign(wd.ty - p.y) : 0; }
+    const wm = mins[wx + ',' + wy];
+    if (danger > 70 && wm > 50) { inp.dx = wx; inp.dy = wy; } // 안전할 때만 배회 적용
     if (ai.next > s.el + 1) { ai.next = 0; ai.pick = -1; }
     if (s.el < ai.next) return inp;
     if (ai.pick >= 0) { inp.sel = ai.pick; ai.pick = -1; ai.next = s.el + rnd(0.4, 0.9); return inp; } // 두 번째 입력: 같은 슬롯 키 한 번 더 = 발동
