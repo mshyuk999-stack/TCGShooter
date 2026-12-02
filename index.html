@@ -203,8 +203,8 @@ function draw() {
   for (const [p, x, al] of [[s.p1, 20, 'left'], [s.p2, 1260, 'right']])
     txt(`${p.id.toUpperCase()}  ${'♥'.repeat(p.lives)}${'♡'.repeat(C.LIVES - p.lives)}  함정 ${'●'.repeat(p.traps.length)}${'○'.repeat(C.TRAPS - p.traps.length)}${p.freeze > 0 ? ' 빙결' : ''}`, x, 30, 22, '#fff', al);
   for (const p of [s.p1, s.p2]) {
-    let x = p.id === 'p1' ? 20 : 1260 - 68;
-    for (const [on, t, c] of [[p.boost, '강화', '#ff9e1a'], [p.copy, '복사', '#2ed4a8'], [p.ref > 0, '정제 ' + Math.ceil(p.ref), '#4da6ff']]) if (on) { box(x, 68, 68, 24, c); txt(t, x + 34, 80, 16, '#000', 'center'); x += p.id === 'p1' ? 74 : -74; }
+    let x = p.id === 'p1' ? 20 : 1260 - 80;
+    for (const [on, t, c] of [[p.boost, '강화', '#ff9e1a'], [p.copy, '복사', '#2ed4a8'], [p.ref > 0, '정제소 ' + Math.ceil(p.ref), '#4da6ff']]) if (on) { box(x, 68, 80, 24, c); txt(t, x + 40, 80, 16, '#000', 'center'); x += p.id === 'p1' ? 86 : -86; }
     const a = Sim.islandX(p.id); let k = 0;
     for (const n of s.notes.filter(n => n.victim === p.id).slice(-3)) txt(n.txt, (a[0] + a[1]) / 2, 120 + k++ * 32, 24, '#b36bff', 'center', true);
   }
