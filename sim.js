@@ -45,7 +45,7 @@
 
   function makeState() {
     const s = { t: C.TIME, el: 0, q: [], pool: [], free: [], active: 0, spawned: 0, ser: 0, cur: 0, over: false, result: null,
-      zones: [], fxs: [], notes: [], pops: [], vfxs: [], smokes: [], half: new Map(), cuts: new Map() };
+      zones: [], fxs: [], notes: [], pops: [], vfxs: [], smokes: [], ev: [], half: new Map(), cuts: new Map() };
     for (let i = 0; i < C.MAX_BULLETS; i++) s.pool.push({ i, active: false, x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, ttl: Infinity, home: 0, r: C.BULLET_R, age: 0, cutD: 0, cutX: 0, t0: 0, sl: 0, sm: 0, owner: '', upd: null });
     for (let i = C.MAX_BULLETS - 1; i >= 0; i--) s.free.push(i);
     const mk = id => {
@@ -82,7 +82,7 @@
   function redraw(s, p) {
     if (p.deck.length > 0 || p.grave.length === 0 || p.mana < redrawCost(p)) return false;
     const o = foe(s, p), ts = springTraps(s, o, 'R');
-    p.mana -= redrawCost(p); p.rc++;
+    p.mana -= redrawCost(p); p.rc++; s.ev.push('redraw');
     p.deck = p.grave.slice(); shuffle(p.deck); p.grave = [];
     while (p.pend > 0 && p.deck.length > 0 && p.hand.length < C.HAND) { p.hand.push(p.deck.pop()); p.pend--; }
     if (p.hand.length >= C.HAND) p.pend = 0;
@@ -221,7 +221,7 @@
   }
   function hit(s, t) {
     if (t.inv > 0) return;
-    t.lives--; t.inv = C.INV; s.pops.push({ x: t.x, y: t.y, until: s.el + 1 });
+    t.lives--; t.inv = C.INV; s.ev.push('hit'); s.pops.push({ x: t.x, y: t.y, until: s.el + 1 });
     burst(s, t.x, t.y, foe(s, t).id, 22, 320, 0.5); ring(s, t.x, t.y, foe(s, t).id, 50);
     for (const x of springTraps(s, t, 'HIT')) trap(x, s, t, foe(s, t));
   }
@@ -257,6 +257,7 @@
     }
     s.cur = 0;
     for (const t of ts) trap(t, s, o, p);
+    s.ev.push(c.kind);
     if (!free) draw1(p, i);
     return true;
   }
@@ -284,7 +285,7 @@
       const again = inp.sel >= 0 && inp.sel === p.sel;
       if (inp.sel >= 0) p.sel = inp.sel;
       p.fail = Math.max(0, p.fail - dt);
-      if (again && !playCard(s, p, Math.min(p.sel, p.hand.length - 1), inp)) p.fail = 0.4;
+      if (again && !playCard(s, p, Math.min(p.sel, p.hand.length - 1), inp)) { p.fail = 0.4; s.ev.push('fail'); }
       if (inp.redraw) redraw(s, p);
     }
     for (const b of s.pool) {
@@ -320,7 +321,7 @@
       if (t.x + r >= f.x && t.x - r <= f.x + f.w && t.y + r >= f.y && t.y - r <= f.y + f.h) hit(s, t);
     }
     if (s.p1.lives <= 0 || s.p2.lives <= 0 || s.t === 0) {
-      s.over = true;
+      s.over = true; s.ev.push('over');
       s.result = s.p1.lives === s.p2.lives ? 'draw' : s.p1.lives > s.p2.lives ? 'p1' : 'p2';
     }
   }

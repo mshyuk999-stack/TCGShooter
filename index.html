@@ -11,6 +11,7 @@
 </head>
 <body>
 <canvas id="cv" width="1280" height="720"></canvas>
+<div id="cheat" style="display:none;position:fixed;top:8px;left:8px;background:#111c;color:#fff;font:13px 'Malgun Gothic',sans-serif;padding:10px;border:1px solid #666;line-height:2"></div>
 <script src="cards.js"></script>
 <script src="sim.js"></script>
 <script>
@@ -25,10 +26,26 @@ const KEYS = {
 };
 const LABEL = { Comma: ',', Period: '.', Slash: '/', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
 const label = k => LABEL[k] || k.replace('Digit', '').replace('Key', '');
+// ── 효과음(WebAudio, 파일 없음): Sim이 s.ev에 쌓은 이벤트를 프레임마다 비우며 재생 ──
+let ac = null;
+function initAudio() { if (!ac && window.AudioContext) ac = new AudioContext(); }
+function beep(f0, f1, dur, type = 'square', vol = 0.06) {
+  if (!ac) return;
+  const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(v); v.connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+const SFX = { atk: () => beep(520, 180, 0.12), skill: () => beep(400, 800, 0.15, 'sine', 0.08), trap: () => beep(300, 200, 0.2, 'triangle', 0.08),
+  hit: () => beep(200, 40, 0.35, 'sawtooth', 0.1), fail: () => beep(120, 100, 0.1), redraw: () => beep(300, 600, 0.1, 'triangle'),
+  over: () => { beep(440, 220, 0.6, 'sine', 0.1); beep(330, 110, 0.8, 'sine', 0.1); } };
 const held = new Set(), pressed = new Set();
 const norm = c => c.replace('Numpad', 'Digit');
 addEventListener('keydown', e => {
   const c = norm(e.code);
+  initAudio();
+  if (c === 'Backquote') { e.preventDefault(); if (!e.repeat) toggleCheat(); return; }
+  if (cheatOpen) return; // 치트 창이 열려 있으면 게임 입력 무시
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Slash', 'Space'].includes(c)) e.preventDefault();
   if (!e.repeat) pressed.add(c);
   held.add(c);
@@ -56,9 +73,12 @@ function frame(now) {
   if (pressed.has('F2')) { vsAI = !vsAI; s = Sim.makeState(); ai = Sim.newAi(); }
   if (menu) { if (pressed.has('Digit1')) start(true); else if (pressed.has('Digit2')) start(false); }
   else if (s.over) { if (pressed.has('Enter')) { menu = true; } }
+  else if (cheatOpen) { /* 치트 창 중엔 정지 */ }
   else if (pressed.has('Escape')) paused = !paused;
   else if (paused && pressed.has('Enter')) paused = false;
   else if (!menu && !paused) Sim.step(s, dt, readInp(KEYS.p1), vsAI ? Sim.aiInput(s, s.p2, ai) : readInp(KEYS.p2));
+  for (const e of s.ev) SFX[e]?.();
+  s.ev.length = 0;
   pressed.clear();
   draw();
   requestAnimationFrame(frame);
@@ -156,6 +176,27 @@ function hand(p, k, x0) {
     for (let i = 0; i < 3 && i * per < t.length; i++) txt(t.slice(i * per, (i + 1) * per), x0, Y + H + 14 + i * 16, 13, '#ddd');
   }
 }
+
+// ── 치트 창: ` (백틱)로 열기/닫기. 열려 있는 동안 게임 정지 ──
+let cheatOpen = false;
+const ch = document.getElementById('cheat');
+function toggleCheat() { cheatOpen = !cheatOpen; ch.style.display = cheatOpen ? 'block' : 'none'; held.clear(); if (cheatOpen) document.activeElement.blur(); }
+const opts = Object.keys(Sim.Cards).map(id => `<option value="${id}">${id} ${Sim.Cards[id].name}</option>`).join('');
+ch.innerHTML = '<b>치트 (` 로 닫기)</b><br>' + ['p1', 'p2'].map(id => `${id.toUpperCase()}: <button data-a="mana" data-p="${id}">마나 가득</button> <button data-a="life" data-p="${id}">생명+1</button> <button data-a="dmg" data-p="${id}">생명-1</button> <button data-a="inv" data-p="${id}">무적 10초</button> <select id="c_${id}">${opts}</select> <button data-a="give" data-p="${id}">핸드에 지급</button> <button data-a="play" data-p="${id}">즉시 발동</button><br>`).join('') +
+  '<button data-a="time">+30초</button> <button data-a="clear">탄 전부 제거</button>';
+ch.addEventListener('click', e => {
+  const a = e.target.dataset.a; if (!a) return;
+  const p = s[e.target.dataset.p], id = p && document.getElementById('c_' + p.id).value;
+  if (a === 'mana') p.mana = C.MANA_MAX;
+  else if (a === 'life') p.lives = Math.min(C.LIVES, p.lives + 1);
+  else if (a === 'dmg') p.lives = Math.max(1, p.lives - 1); // 0이 되면 바로 종료되므로 최소 1
+  else if (a === 'inv') p.inv = 10;
+  else if (a === 'give') { if (p.hand.length < C.HAND) p.hand.push(id); }
+  else if (a === 'play') Sim.playFree(s, p, id, Sim.newInp());
+  else if (a === 'time') { s.t = Math.max(1, s.t - 30); s.el += 30; }
+  else if (a === 'clear') for (const b of s.pool) if (b.active) { b.active = false; s.free.push(b.i); s.active--; }
+  e.target.blur();
+});
 requestAnimationFrame(frame);
 </script>
 </body>
