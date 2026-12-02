@@ -171,7 +171,7 @@
           add(s, ox, C.TOP + (r + 0.5) * Span / rows, d * 90, 0, p.id, { upd: b => { b.vx = d * prof(b.age); return true; } }); }); break; }
       case 'A13': { const n = cnt(6, m), st = 34; s.fxs.push({ x: p.id === 'p1' ? C.ISLAND_W : 0, y: f.y - (n - 1) / 2 * st - 12, w: C.W - C.ISLAND_W, h: (n - 1) * st + 24, hot: s.el + 1, until: s.el + 2, owner: p.id, lit: false }); break; }
       case 'A14': { const n = Math.min(cnt(12, m), 15);
-        for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, c = Math.cos(a), sn = Math.sin(a); add(s, f.x + c * 220, f.y + sn * 220, -c * 80, -sn * 80, p.id); } break; }
+        for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, c = Math.cos(a), sn = Math.sin(a); const b = add(s, f.x + c * 220, f.y + sn * 220, -c * 80, -sn * 80, p.id); if (b) { b.cutD = -d; b.cutX = C.W / 2; } } break; }
       case 'A15': { const n = cnt(60, m);
         for (let i = 0; i < n; i++) later(s, i * 3 / n, () => { const a = (Math.random() - 0.5) * 0.8, v = rnd(220, 320); add(s, p.x, p.y, Math.cos(a) * d * v, Math.sin(a) * v, p.id); }); break; }
       case 'A16': { const n = cnt(22, m), gap = 0.2 * Span, sp = (Span - gap) / n, ox = p.x + d * 30; let g0 = null;
@@ -187,9 +187,9 @@
         pl.inv = Math.max(pl.inv, C.DASH_T); break; }
       case 'S03': pl.boost = true; break;
       case 'S04': draw1(pl); draw1(pl); break;
-      case 'S05': s.zones.push({ id: p.id, f: 0.7, until: s.el + 5 }); break;
+      case 'S05': s.zones.push({ id: p.id, f: 0.5, until: s.el + 5 }); break;
       case 'S06': f.mana = Math.max(0, f.mana - 2); break;
-      case 'S07': s.zones.push({ id: f.id, f: 1.3, until: s.el + 5 }); break;
+      case 'S07': s.zones.push({ id: f.id, f: 1.5, until: s.el + 5 }); break;
       case 'S08': { const n = pl.hand.length; pl.grave.push(...pl.hand); pl.hand = []; for (let i = 0; i < n - 1; i++) draw1(pl); break; }
       case 'S09': { const ab = islandX(p.id); for (const x of s.pool) if (x.active && x.owner !== p.id && x.x >= ab[0] && x.x <= ab[1]) release(s, x); break; }
       case 'S10': f.freeze = Math.max(f.freeze, 1.5); break;
