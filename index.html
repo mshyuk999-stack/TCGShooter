@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TCGSHOOT</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; object-fit: contain; }
+</style>
+</head>
+<body>
+<canvas id="cv" width="1280" height="720"></canvas>
+<script src="cards.js"></script>
+<script src="sim.js"></script>
+<script>
+// 웹판 뷰: Sim(sim.js)을 2D 캔버스로 단순하게 그린다. 규칙은 sim.js/DESIGN.md.
+Sim.init(window.CARDS_CSV);
+const C = Sim.C, cv = document.getElementById('cv'), g = cv.getContext('2d');
+
+// ── 키맵은 여기 한 곳. 키패드 숫자는 상단 숫자와 동일 처리(Numpad → Digit) ──
+const KEYS = {
+  p1: { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', slots: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'], redraw: 'Digit8' },
+  p2: { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', slots: ['KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma', 'Period', 'Slash'], redraw: 'KeyE' },
+};
+const LABEL = { Comma: ',', Period: '.', Slash: '/', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+const label = k => LABEL[k] || k.replace('Digit', '').replace('Key', '');
+const held = new Set(), pressed = new Set();
+const norm = c => c.replace('Numpad', 'Digit');
+addEventListener('keydown', e => {
+  const c = norm(e.code);
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Slash', 'Space'].includes(c)) e.preventDefault();
+  if (!e.repeat) pressed.add(c);
+  held.add(c);
+});
+addEventListener('keyup', e => held.delete(norm(e.code)));
+addEventListener('blur', () => held.clear());
+
+function readInp(k) {
+  const inp = Sim.newInp();
+  inp.dx = (held.has(k.right) ? 1 : 0) - (held.has(k.left) ? 1 : 0);
+  inp.dy = (held.has(k.down) ? 1 : 0) - (held.has(k.up) ? 1 : 0);
+  inp.redraw = pressed.has(k.redraw);
+  inp.sel = k.slots.findIndex(c => pressed.has(c));
+  return inp;
+}
+
+let s = Sim.makeState(), vsAI = true, menu = true, paused = false, ai = Sim.newAi();
+const start = ai_ => { vsAI = ai_; menu = false; s = Sim.makeState(); ai = Sim.newAi(); };
+const COL = { p1: ['#ff6b6b', '#ffd2a8'], p2: ['#6bd6ff', '#c4f4ff'] };
+const KIND = { atk: '#6b2929', skill: '#294a6b', trap: '#4a296b' };
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (pressed.has('F2')) { vsAI = !vsAI; s = Sim.makeState(); ai = Sim.newAi(); }
+  if (menu) { if (pressed.has('Digit1')) start(true); else if (pressed.has('Digit2')) start(false); }
+  else if (s.over) { if (pressed.has('Enter')) { menu = true; } }
+  else if (pressed.has('Escape')) paused = !paused;
+  else if (paused && pressed.has('Enter')) paused = false;
+  else if (!menu && !paused) Sim.step(s, dt, readInp(KEYS.p1), vsAI ? Sim.aiInput(s, s.p2, ai) : readInp(KEYS.p2));
+  pressed.clear();
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function txt(t, x, y, size, color, align = 'left', bold = false) {
+  g.font = (bold ? 'bold ' : '') + size + 'px "Malgun Gothic", sans-serif'; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y);
+}
+const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+const circle = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+
+function draw() {
+  box(0, 0, C.W, C.H, '#05050d');
+  // 섬 2개 + 간극
+  for (const id of ['p1', 'p2']) { const a = Sim.islandX(id); box(a[0], C.TOP, a[1] - a[0], C.BOT - C.TOP, id === 'p1' ? '#2a1c1c' : '#1c2630'); }
+  for (const z of s.zones) { const a = Sim.islandX(z.id); box(a[0], C.TOP, a[1] - a[0], C.BOT - C.TOP, z.f < 1 ? 'rgba(77,153,255,.25)' : 'rgba(255,90,90,.25)'); }
+  // 연기·탄·플레이어·레이저·이펙트
+  for (const q of s.smokes) { g.globalAlpha = 0.3 * (1 - q.age / q.life); circle(q.x, q.y, q.r * (1 + 1.6 * q.age / q.life), q.owner === 'p1' ? '#c9a5a5' : '#a5bccb'); }
+  g.globalAlpha = 1;
+  for (const b of s.pool) if (b.active) { circle(b.x, b.y, b.r + 2, COL[b.owner][0]); circle(b.x, b.y, b.r * 0.55, '#fff'); } // 테두리색 + 흰 심지로 어두운 배경에서도 잘 보이게
+  for (const f of s.fxs) {
+    const hot = s.el >= f.hot;
+    box(f.x, f.y, f.w, f.h, hot ? 'rgba(255,230,40,.8)' : `rgba(255,64,64,${0.15 + 0.15 * Math.sin(s.el * 20)})`);
+    if (hot) box(f.x, f.y + f.h * 0.3, f.w, f.h * 0.4, 'rgba(255,255,255,.85)');
+  }
+  for (const p of [s.p1, s.p2]) {
+    if (p.inv > 0 && Math.floor(p.inv * 10) % 2 === 1) continue;
+    circle(p.x, p.y, C.PLAYER_R, COL[p.id][0]);
+    box(p.x + Sim.dirOf(p) * 8 - 3, p.y - 3, 6, 6, '#fff'); // 바라보는 방향 표시
+  }
+  for (const q of s.vfxs) {
+    const k = 1 - q.age / q.life; g.globalAlpha = k; const c = COL[q.owner][q.col % 2];
+    if (q.ring > 0) { g.strokeStyle = c; g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, q.ring * (1 - k * k), 0, 7); g.stroke(); }
+    else box(q.x - 2, q.y - 2, 4, 4, c);
+  }
+  g.globalAlpha = 1;
+  for (const q of s.pops) txt('-♥', q.x, q.y - 24 - (1 - (q.until - s.el)) * 30, 22, '#ff4d6e', 'center');
+
+  // 상단 HUD
+  txt(`${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}   탄 ${s.active}/${C.MAX_BULLETS}${Sim.mult(s.el) > 1 ? '   +' + Math.round((Sim.mult(s.el) - 1) * 100) + '%' : ''}`, 640, 30, 22, '#fff', 'center');
+  txt('F2: ' + (vsAI ? 'AI 대전 (P2=AI)' : '로컬 2인') + '   Esc: 일시정지   카드: 슬롯 키 한 번=선택, 한 번 더=발동', 640, 58, 13, '#888', 'center');
+  for (const [p, x, al] of [[s.p1, 20, 'left'], [s.p2, 1260, 'right']])
+    txt(`${p.id.toUpperCase()}  ${'♥'.repeat(p.lives)}${'♡'.repeat(C.LIVES - p.lives)}  함정 ${'●'.repeat(p.traps.length)}${'○'.repeat(C.TRAPS - p.traps.length)}${p.freeze > 0 ? ' 빙결' : ''}`, x, 30, 22, '#fff', al);
+  for (const p of [s.p1, s.p2]) {
+    let x = p.id === 'p1' ? 20 : 1260 - 52;
+    for (const [on, t, c] of [[p.boost, '강화', '#ff9e1a'], [p.copy, '복사', '#2ed4a8']]) if (on) { box(x, 68, 52, 24, c); txt(t, x + 26, 80, 16, '#000', 'center'); x += p.id === 'p1' ? 58 : -58; }
+    const a = Sim.islandX(p.id); let k = 0;
+    for (const n of s.notes.filter(n => n.victim === p.id).slice(-3)) txt(n.txt, (a[0] + a[1]) / 2, 120 + k++ * 32, 24, '#b36bff', 'center', true);
+  }
+
+  // 하단 HUD: 마나·핸드
+  box(0, 568, C.W, 152, '#12121a');
+  hand(s.p1, KEYS.p1, 14); hand(s.p2, KEYS.p2, C.W - 14 - (C.HAND * 88 - 4));
+
+  const dim = (a, t, sub) => { box(0, 0, C.W, C.H, `rgba(0,0,0,${a})`); txt(t, 640, 300, 36, '#fff', 'center'); sub.forEach((l, i) => txt(l, 640, 360 + i * 40, i ? 22 : 24, '#fff', 'center')); };
+  if (s.over) { box(0, 280, C.W, 140, 'rgba(0,0,0,.6)'); txt(s.result === 'draw' ? '무승부' : s.result.toUpperCase() + ' 승리', 640, 340, 36, '#fff', 'center'); txt('Enter: 다시 시작 (모드 선택)', 640, 385, 18, '#fff', 'center'); }
+  if (paused) dim(0.7, '일시정지', ['Enter: 이어하기']);
+  if (menu) dim(0.8, '모드 선택', ['1: AI 대전 (P2=AI)', '2: 로컬 2인']);
+}
+
+function hand(p, k, x0) {
+  const Wc = 84, G = 4, Y = 602, H = 72, full = C.HAND * (Wc + G) - G;
+  box(x0, 572, full, 26, '#33334a'); box(x0, 572, full * p.mana / C.MANA_MAX, 26, '#408cbf');
+  txt(`마나 ${p.mana.toFixed(1)}/${C.MANA_MAX}  덱 ${p.deck.length} 무덤 ${p.grave.length}${p.pend > 0 ? ' 드로보류 ' + p.pend : ''}  재구성(${label(k.redraw)}) ${Sim.redrawCost(p)}`, x0 + 6, 585, 14, '#fff');
+  const sel = Math.min(p.sel, p.hand.length - 1);
+  for (let i = 0; i < C.HAND; i++) {
+    const x = x0 + i * (Wc + G), c = i < p.hand.length ? Sim.Cards[p.hand[i]] : null, dim = c && p.mana < c.cost;
+    box(x, Y, Wc, H, !c ? '#222' : dim ? '#383838' : KIND[c.kind]);
+    const bc = i === sel ? (p.fail > 0 ? '#f33' : '#ff0') : '#555';
+    box(x, Y, Wc, 2, bc); box(x, Y + H - 2, Wc, 2, bc); box(x, Y, 2, H, bc); box(x + Wc - 2, Y, 2, H, bc);
+    if (c) { txt(c.name + (c.exhaust ? '※' : ''), x + Wc / 2, Y + 48, 16, dim ? '#999' : '#fff', 'center'); txt(String(c.cost), x + 6, Y + 14, 15, dim ? '#999' : '#6bd6ff'); }
+    txt(label(k.slots[i]), x + Wc - 4, Y + 12, 11, '#aaa', 'right');
+  }
+  if (sel >= 0 && sel < p.hand.length) { // 선택 카드 설명(2줄 줄바꿈)
+    const c = Sim.Cards[p.hand[sel]], t = `${c.name}: ${c.kind === 'trap' ? '함정: ' : ''}${c.fx}`, per = 36;
+    for (let i = 0; i < 3 && i * per < t.length; i++) txt(t.slice(i * per, (i + 1) * per), x0, Y + H + 14 + i * 16, 13, '#ddd');
+  }
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
