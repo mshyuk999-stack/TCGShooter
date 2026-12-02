@@ -1,7 +1,7 @@
 // 순수 게임 로직(웹판). Unity/Assets/Scripts/Sim.cs의 JS 포팅 — 규칙을 바꾸면 양쪽을 함께 고친다. 좌표는 픽셀(x 0..1280, y 105..525 섬).
 // 브라우저: <script src="sim.js"> → 전역 Sim. Node: require('./sim.js').
 (function (root) {
-  const C = { W: 1280, H: 720, TOP: 105, BOT: 525, ISLAND_W: 440, TIME: 180, INV: 2, PLAYER_R: 14, BULLET_R: 6, BIG_R: 18, MOVE: 260, DASH: 120, DASH_T: 0.3, INV_CARD: 4, REF_T: 70, REF_EVERY: 8.5,
+  const C = { W: 1280, H: 720, TOP: 105, BOT: 525, ISLAND_W: 440, TIME: 180, INV: 2, PLAYER_R: 14, BULLET_R: 6, BIG_R: 18, MOVE: 260, DASH: 120, DASH_T: 0.3, INV_CARD: 4, REF_T: 70, REF_EVERY: 5,
     LIVES: 3, MAX_BULLETS: 1000, MANA0: 3, MANA_MAX: 9, HAND: 7, START: 5, TRAPS: 3, RC: [2, 4, 6, 8, 9] };
   const Span = C.BOT - C.TOP, GAP = 70, PI = Math.PI;
   const dirOf = p => p.dirV || (p.id === 'p1' ? 1 : -1);
