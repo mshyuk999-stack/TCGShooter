@@ -50,7 +50,7 @@
   <b style="font-size:24px">온라인 대전</b>
   <div class="box">
     <h3>⚡ 랜덤 매칭 <span id="n_state" class="state">준비 중…</span></h3>
-    <p class="sub">같은 시간에 매칭을 누른 아무나와 자동으로 연결됩니다. 상대가 올 때까지 이 화면에서 기다리세요.<br>혼자 테스트하려면 브라우저 탭을 하나 더 열어 똑같이 매칭을 누르면 됩니다.</p>
+    <p class="sub">같은 시간에 매칭을 누른 아무나와 자동으로 연결됩니다. 상대가 올 때까지 이 화면에서 기다리세요.</p>
     <div class="row"><button id="n_quick" class="big">⚡ 랜덤 매칭 시작</button></div>
   </div>
   <div class="box">
@@ -233,7 +233,7 @@ function netFrame(rawDt) {
 $('net').addEventListener('click', e => {
   const id = e.target.id; if (!net) return;
   if (id === 'n_conn') netConnect();
-  else if (id === 'n_quick') { net.cl.send({ t: 'quick' }); net.phase = 'wait'; setMsg('상대를 찾는 중… 다른 사람이 빠른 매칭을 누르면 자동으로 시작합니다 (혼자 테스트는 창을 하나 더 열어 빠른 매칭)'); refreshNet(); }
+  else if (id === 'n_quick') { net.cl.send({ t: 'quick' }); net.phase = 'wait'; setMsg('상대를 찾는 중...'); refreshNet(); }
   else if (id === 'n_host') net.cl.send({ t: 'host' });
   else if (id === 'n_join') net.cl.send({ t: 'join', code: $('n_code').value });
   else if (id === 'n_cancel') { net.cl.send({ t: 'cancel' }); net.phase = 'lobby'; setMsg('취소했습니다'); refreshNet(); }
