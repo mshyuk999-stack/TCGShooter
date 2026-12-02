@@ -4,8 +4,11 @@
   const C = { W: 1280, H: 720, TOP: 105, BOT: 525, ISLAND_W: 440, TIME: 180, INV: 2, PLAYER_R: 14, BULLET_R: 6, BIG_R: 18, MOVE: 260, DASH: 120, DASH_T: 0.3, INV_CARD: 4, REF_T: 70, REF_EVERY: 5,
     LIVES: 3, MAX_BULLETS: 1000, MANA0: 3, MANA_MAX: 9, HAND: 7, START: 5, TRAPS: 3, RC: [2, 4, 6, 8, 9] };
   const Span = C.BOT - C.TOP, GAP = 70, PI = Math.PI;
+  // 난수: 로컬은 Math.random. 온라인은 makeState(decks, seed)로 상태별 시드 PRNG(mulberry32)를 두고, makeState/step 진입 때 rand를 그 상태 것으로 맞춘다(두 PC가 같은 결과)
+  let rand = Math.random;
+  const mulberry = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   const dirOf = p => p.dirV || (p.id === 'p1' ? 1 : -1);
-  const rnd = (a, b) => a + Math.random() * (b - a);
+  const rnd = (a, b) => a + rand() * (b - a);
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const cnt = (n, m) => Math.max(1, Math.round(n * m));
 
@@ -40,22 +43,23 @@
   const islandX = id => id === 'p1' ? [0, C.ISLAND_W] : [C.W - C.ISLAND_W, C.W];
   const foe = (s, p) => p.id === 'p1' ? s.p2 : s.p1;
   const mult = el => 1 + 0.2 * Math.min(4, Math.max(0, Math.floor((el - 120) / 15)));
-  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } }
+  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } }
   const later = (s, d, f) => s.q.push({ at: s.el + d, f, cur: s.cur });
 
-  function makeState(decks) { // decks = { p1: [id..], p2: [id..] } (없으면 전 카드)
-    const s = { t: C.TIME, el: 0, q: [], pool: [], free: [], active: 0, spawned: 0, ser: 0, cur: 0, over: false, result: null,
+  function makeState(decks, opts) { // decks = { p1: [id..], p2: [id..] } (없으면 전 카드), opts.manaX = { p2: 2 } (마나 회복 배율), opts.seed = 정수(온라인: 두 PC가 같은 난수열)
+    const s = { rng: opts && opts.seed != null ? mulberry(opts.seed) : Math.random, t: C.TIME, el: 0, q: [], pool: [], free: [], active: 0, spawned: 0, ser: 0, cur: 0, over: false, result: null,
       zones: [], fxs: [], notes: [], pops: [], vfxs: [], smokes: [], ev: [], half: new Map(), cuts: new Map() };
     for (let i = 0; i < C.MAX_BULLETS; i++) s.pool.push({ i, active: false, x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, ttl: Infinity, home: 0, r: C.BULLET_R, age: 0, cutD: 0, cutX: 0, t0: 0, sl: 0, sm: 0, owner: '', upd: null });
     for (let i = C.MAX_BULLETS - 1; i >= 0; i--) s.free.push(i);
     const mk = id => {
       const a = islandX(id);
-      const p = { id, x: (a[0] + a[1]) / 2, y: (C.TOP + C.BOT) / 2, dirV: 0, lives: C.LIVES, pend: 0, rc: 0, sel: 0, inv: 0, mana: C.MANA0, freeze: 0, fail: 0, boost: false, copy: false, ref: 0, refAcc: 0,
+      const p = { id, x: (a[0] + a[1]) / 2, y: (C.TOP + C.BOT) / 2, dirV: 0, lives: C.LIVES, pend: 0, rc: 0, sel: 0, inv: 0, mana: C.MANA0, freeze: 0, fail: 0, manaX: opts && opts.manaX && opts.manaX[id] || 1, boost: false, copy: false, ref: 0, refAcc: 0,
         deck: (decks && decks[id] || Deck).slice(), hand: [], grave: [], gone: [], traps: [], dash: { t: 0, vx: 0, vy: 0 } };
       shuffle(p.deck);
       for (let i = 0; i < C.START; i++) draw1(p);
       return p;
     };
+    rand = s.rng;
     s.p1 = mk('p1'); s.p2 = mk('p2');
     return s;
   }
@@ -65,7 +69,7 @@
     if (s.half.has(s.cur)) { const h = s.half.get(s.cur); s.half.set(s.cur, h + 1); if (h % 2 === 1) return null; } // T06: 절반 제거
     if (!s.free.length) return null;
     const b = s.pool[s.free.pop()], cut = s.cuts.get(s.cur);
-    Object.assign(b, { active: true, x, y, vx, vy, ax: 0, ay: 0, ttl: o.ttl ?? Infinity, home: o.home || 0, owner, r: o.r ?? C.BULLET_R, upd: o.upd || null,
+    Object.assign(b, { active: true, x, y, vx, vy, ax: 0, ay: 0, ttl: o.ttl ?? Infinity, home: o.home || 0, owner, r: o.r ?? C.BULLET_R, upd: o.upd || null, sfx: !!o.sfx,
       age: 0, cutD: cut ? cut.d : 0, cutX: cut ? cut.x : 0, sl: 0, t0: 0, sm: 0 });
     s.active++; s.spawned++;
     return b;
@@ -93,8 +97,8 @@
   // ── 이펙트(표시 전용): 파티클 + 확산 링. 최대 400개 ──
   function burst(s, x, y, owner, n, v, life, dir = 0, spread = 2 * PI) {
     for (let i = 0; i < n && s.vfxs.length < 400; i++) {
-      const a = dir + (Math.random() - 0.5) * spread, w = v * (0.4 + Math.random() * 0.6);
-      s.vfxs.push({ x, y, vx: Math.cos(a) * w, vy: Math.sin(a) * w, age: 0, life: life * (0.6 + Math.random() * 0.8), ring: 0, owner, col: Math.floor(Math.random() * 3) });
+      const a = dir + (rand() - 0.5) * spread, w = v * (0.4 + rand() * 0.6);
+      s.vfxs.push({ x, y, vx: Math.cos(a) * w, vy: Math.sin(a) * w, age: 0, life: life * (0.6 + rand() * 0.8), ring: 0, owner, col: Math.floor(rand() * 3) });
     }
   }
   const ring = (s, x, y, owner, r) => s.vfxs.push({ x, y, vx: 0, vy: 0, age: 0, life: 0.35, ring: r, owner, col: 2 });
@@ -139,10 +143,10 @@
       case 'A03': col(s, p, cnt(10, m), p.x + d * 20, d * 420, C.BIG_R); break;
       case 'A04': { const n = Math.min(cnt(10, m), 10);
         for (let i = 0; i < n; i++) { const a = (i / (n - 1) - 0.5) * PI / 2; add(s, p.x, p.y, Math.cos(a) * d * 240, Math.sin(a) * 240, p.id); } break; }
-      case 'A05': { const n = cnt(20, m), g = C.TOP + Math.random() * (Span - GAP), ox = p.x + d * 30;
+      case 'A05': { const n = cnt(20, m), g = C.TOP + rand() * (Span - GAP), ox = p.x + d * 30;
         for (let i = 0; i < n; i++) { const y = C.TOP + (i + 0.5) * Span / n;
           if (y < g || y >= g + GAP) later(s, i * 1.2 / n, () => add(s, ox, y, d * 160, 0, p.id)); } break; }
-      case 'A06': { const n = cnt(20, m), ox = p.x + d * 30; let g1 = rnd(C.TOP, C.BOT - 4 * GAP), g2 = rnd(g1 + 3 * GAP, C.BOT - GAP); if (Math.random() < 0.5) [g1, g2] = [g2, g1]; // 간격 >= 3*GAP 보장(재추첨 루프는 가운데 값에서 무한 반복)
+      case 'A06': { const n = cnt(20, m), ox = p.x + d * 30; let g1 = rnd(C.TOP, C.BOT - 4 * GAP), g2 = rnd(g1 + 3 * GAP, C.BOT - GAP); if (rand() < 0.5) [g1, g2] = [g2, g1]; // 간격 >= 3*GAP 보장(재추첨 루프는 가운데 값에서 무한 반복)
         const shift = y => g2 > g1 ? (y >= g1 + GAP && y < g2 + GAP ? -GAP : 0) : (y >= g2 && y < g1 ? GAP : 0);
         for (let i = n - 1; i >= 0; i--) {
           const y = C.TOP + (i + 0.5) * Span / n; if (y >= g1 && y < g1 + GAP) continue;
@@ -154,8 +158,8 @@
           } }));
         } break; }
       case 'A07': { const n = cnt(1, m); for (let i = 0; i < n; i++) add(s, p.x, p.y + (i - (n - 1) / 2) * 30, d * 200, 0, p.id, { home: 200, ttl: 6 }); break; }
-      case 'A08': for (let i = 0; i < cnt(15, m); i++) { const a = (Math.random() - 0.5) * 0.9, v = 180 + Math.random() * 100; add(s, p.x, p.y, Math.cos(a) * d * v, Math.sin(a) * v, p.id); } break;
-      case 'A09': add(s, p.x + d * 20, p.y, d * 220, 0, p.id, { upd: b => {
+      case 'A08': for (let i = 0; i < cnt(15, m); i++) { const a = (rand() - 0.5) * 0.9, v = 180 + rand() * 100; add(s, p.x, p.y, Math.cos(a) * d * v, Math.sin(a) * v, p.id); } break;
+      case 'A09': add(s, p.x + d * 20, p.y, d * 220, 0, p.id, { sfx: true, upd: b => {
         if ((b.x - C.W / 2) * d < 0) return true;
         burst(s, b.x, b.y, b.owner, 14, 220, 0.4); ring(s, b.x, b.y, b.owner, 40);
         const n = cnt(16, m); for (let i = 0; i < n; i++) { const a = (d > 0 ? 0 : PI) + ((i + 0.5) / n - 0.5) * PI; add(s, b.x, b.y, Math.cos(a) * 200, Math.sin(a) * 200, b.owner); }
@@ -172,7 +176,7 @@
       case 'A14': { const n = Math.min(cnt(12, m), 15);
         for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, c = Math.cos(a), sn = Math.sin(a); const b = add(s, f.x + c * 220, f.y + sn * 220, -c * 80, -sn * 80, p.id); if (b) { b.cutD = -d; b.cutX = C.W / 2; } } break; }
       case 'A15': { const n = cnt(60, m);
-        for (let i = 0; i < n; i++) later(s, i * 3 / n, () => { const a = (Math.random() - 0.5) * 0.8, v = rnd(220, 320); add(s, p.x, p.y, Math.cos(a) * d * v, Math.sin(a) * v, p.id); }); break; }
+        for (let i = 0; i < n; i++) later(s, i * 3 / n, () => { const a = (rand() - 0.5) * 0.8, v = rnd(220, 320); add(s, p.x, p.y, Math.cos(a) * d * v, Math.sin(a) * v, p.id); }); break; }
       case 'A16': { const n = cnt(22, m), gap = 0.2 * Span, sp = (Span - gap) / n, ox = p.x + d * 30; let g0 = null;
         for (const t of [0, 1, 2]) { let g; do g = C.TOP + rnd(0, Span - gap); while (g0 !== null && Math.abs(g - g0) < 160); g0 = g;
           for (let i = 0; i < n; i++) { let y = C.TOP + (i + 0.5) * sp; if (y >= g) y += gap; later(s, t, () => add(s, ox, y, d * 200, 0, p.id)); } } break; }
@@ -204,7 +208,7 @@
       case 'T02': { const d = a.id === 'p1' ? -1 : 1;
         for (let i = 0; i < 5; i++) add(s, C.W / 2, a.y + (i - 2) * 30, d * 260, 0, o.id); break; }
       case 'T03': a.freeze = Math.max(a.freeze, 1); break;
-      case 'T04': if (a.hand.length > 0) { const i = Math.floor(Math.random() * a.hand.length); a.grave.push(a.hand[i]); a.hand.splice(i, 1); } break;
+      case 'T04': if (a.hand.length > 0) { const i = Math.floor(rand() * a.hand.length); a.grave.push(a.hand[i]); a.hand.splice(i, 1); } break;
       case 'T07': for (let i = 0; i < 12; i++) { const t = i / 12 * 2 * PI; add(s, o.x, o.y, Math.cos(t) * 220, Math.sin(t) * 220, o.id); } break;
       case 'T08': a.inv /= 2; break;
     }
@@ -266,6 +270,7 @@
 
   function step(s, dt, inp1, inp2) {
     if (s.over) return;
+    rand = s.rng;
     const rate = s.el < 60 ? 0.5 : 1;
     s.t = Math.max(0, s.t - dt); s.el += dt;
     const live = a => a.filter(z => z.until > s.el);
@@ -281,7 +286,7 @@
       p.x = Math.min(ab[1] - r, Math.max(ab[0] + r, p.x + vx * mdt));
       p.y = Math.min(C.BOT - r, Math.max(C.TOP + r, p.y + vy * mdt));
       p.inv = Math.max(0, p.inv - dt);
-      p.mana = Math.min(C.MANA_MAX, p.mana + rate * dt);
+      p.mana = Math.min(C.MANA_MAX, p.mana + rate * p.manaX * dt);
       if (p.ref > 0) { const u = Math.min(dt, p.ref); p.ref -= u; p.refAcc += u; for (; p.refAcc >= C.REF_EVERY; p.refAcc -= C.REF_EVERY) p.mana = Math.min(C.MANA_MAX, p.mana + 1); if (p.ref <= 0) p.refAcc = 0; }
       const again = inp.sel >= 0 && inp.sel === p.sel;
       if (inp.sel >= 0) p.sel = inp.sel;
@@ -302,7 +307,7 @@
       let f = 1;
       for (const z of s.zones) { const za = islandX(z.id); if (b.x >= za[0] && b.x <= za[1]) f *= z.f; }
       b.x += b.vx * dt * f; b.y += b.vy * dt * f;
-      if ((b.sm -= dt) <= 0 && s.smokes.length < 600) { b.sm = 0.06; s.smokes.push({ x: b.x - b.vx * 0.02, y: b.y - b.vy * 0.02, r: b.r * 0.8, age: 0, life: 0.54 + Math.random() * 0.24, owner: b.owner }); } // 연기 꼬리(표시 전용)
+      if ((b.sm -= dt) <= 0 && s.smokes.length < 600) { b.sm = 0.06; s.smokes.push({ x: b.x - b.vx * 0.02, y: b.y - b.vy * 0.02, r: b.r * 0.8, age: 0, life: 0.54 + rand() * 0.24, owner: b.owner }); } // 연기 꼬리(표시 전용)
       const outside = (b.x < -20 && b.vx <= 0) || (b.x > C.W + 20 && b.vx >= 0) || (b.y < C.TOP - 20 && b.vy <= 0) || (b.y > C.BOT + 20 && b.vy >= 0);
       if ((b.ttl -= dt) <= 0 || outside || (b.cutD !== 0 && (b.x - b.cutX) * b.cutD >= 0)) { release(s, b); continue; }
       const ex = b.x - tgt.x, ey = b.y - tgt.y, rr = C.PLAYER_R + b.r;
@@ -317,7 +322,7 @@
     for (const f of s.fxs) {
       if (!f.owner || s.el < f.hot) continue;
       if (!f.lit) { f.lit = true; burst(s, f.owner === 'p1' ? f.x : f.x + f.w, f.y + f.h / 2, f.owner, 18, 420, 0.4, f.owner === 'p1' ? 0 : PI, 1.2); }
-      burst(s, rnd(f.x, f.x + f.w), f.y + Math.random() * f.h, f.owner, 2, 120, 0.3, -PI / 2, 3); // 빔을 따라 튀는 불꽃
+      burst(s, rnd(f.x, f.x + f.w), f.y + rand() * f.h, f.owner, 2, 120, 0.3, -PI / 2, 3); // 빔을 따라 튀는 불꽃
       const t = f.owner === 'p1' ? s.p2 : s.p1, r = C.PLAYER_R;
       if (t.x + r >= f.x && t.x - r <= f.x + f.w && t.y + r >= f.y && t.y - r <= f.y + f.h) hit(s, t);
     }
@@ -327,68 +332,147 @@
     }
   }
 
-  // ── AI: 이동=매 프레임 탄 회피(등속 직선 예측), 카드=0.4~0.9초마다 판단 ──
-  const newAi = () => ({ next: 0, pick: -1 });
-  function aiInput(s, p, ai) {
-    const o = foe(s, p), ab = islandX(p.id), r = C.PLAYER_R, inp = newInp();
-    const bs = s.pool.filter(x => x.active && x.owner === o.id && Math.abs(x.x - p.x) < 300);
-    let best = -1e9, danger = 1e9;
-    const mins = {};
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      const L = Math.hypot(dx, dy) || 1; let min = 1e9, qx = 0, qy = 0;
-      for (let k = 1; k <= 6; k++) {
-        const t = k * 0.1;
-        qx = clamp(p.x + dx / L * C.MOVE * t, ab[0] + r, ab[1] - r); qy = clamp(p.y + dy / L * C.MOVE * t, C.TOP + r, C.BOT - r);
-        for (const x of bs) min = Math.min(min, Math.hypot(x.x + x.vx * t - qx, x.y + x.vy * t - qy) - x.r);
-      }
-      mins[dx + ',' + dy] = min;
-      if (dx === 0 && dy === 0) danger = min;
-      const sc = Math.min(min, 80) - 0.02 * Math.hypot(qx - (ab[0] + ab[1]) / 2, qy - (C.TOP + C.BOT) / 2);
-      if (sc > best) { best = sc; inp.dx = dx; inp.dy = dy; }
-    }
-    // 배회: 위협이 없으면 상대 x에서 먼 쪽(자기 섬 바깥쪽)을 오가며 이동 + 무작위 멈춤. 위협이 있으면 위 회피 입력이 우선(멈춤 중에도 회피)
+  // ── AI 난이도 ──
+  // react: 이동 재판단 주기(s, 클수록 반응이 느림) · lapse: 판단을 놓칠 확률 · hor: 탄 궤적 예측 시간 · sight: 보는 거리 · plan2: 2단계 경로 탐색
+  // margin: 여유 거리 · laser: 레이저 예고를 미리 피하는 선행 시간(0이면 발사된 뒤에야 반응) · think: 카드 판단 주기 · smart: 카드 운용 정교도(0~2) · mana: 마나 회복 배율
+  const LEVELS = {
+    normal: { name: '보통',   react: 0.8, lapse: 0.55, hor: 0.2, sight: 100, plan2: false, exact: false, margin: 0, laser: 0,   think: [0.6, 1.1],  smart: 0, mana: 1 },
+    hard:   { name: '어려움', react: 0.32, lapse: 0.2, hor: 0.45, sight: 220, plan2: false, exact: false, margin: 0, laser: 0.5, think: [0.4, 0.9],  smart: 1, mana: 1 },
+    hell:   { name: '지옥',   react: 0,    lapse: 0,    hor: 1.30, sight: 800, plan2: true,  exact: true,  margin: 8, laser: 1.2, think: [0.25, 0.6], smart: 2, mana: 2 },
+  };
+
+  // AI 덱 편성: 보통=공격 4장 보장 + 랜덤 / 어려움=마나 곡선(저·중·고코스트 공격)+보조+함정 / 지옥=회피·충전·무적 핵심 + 고위협 공격
+  function aiDeck(level, size = 10) {
+    const all = Object.keys(Cards).filter(id => id !== 'S08'), out = [];
+    const pick = (pool, n) => { const a = pool.filter(id => Cards[id] && !out.includes(id)); shuffle(a); for (const id of a.slice(0, n)) out.push(id); };
+    const spec = {
+      normal: [[all.filter(id => Cards[id].kind === 'atk'), 4]],
+      hard: [[['A01', 'A02', 'A03', 'A04', 'A17'], 2], [['A05', 'A06', 'A07', 'A08', 'A09', 'A10', 'A18'], 2], [['A11', 'A12', 'A13', 'A14', 'A19'], 1],
+        [['S01'], 1], [['S02', 'S03', 'S05', 'S06', 'S07', 'S10', 'S11'], 2], [['T01', 'T02', 'T03', 'T06', 'T07', 'T08'], 2]],
+      hell: [[['A02', 'A03', 'A04', 'A17'], 2], [['A05', 'A06', 'A07', 'A09', 'A10', 'A18'], 2], [['A11', 'A12', 'A13', 'A14', 'A19', 'A15'], 1],
+        [['S01'], 1], [['S02'], 1], [['S12'], 1], [['S03', 'S10', 'S11', 'S05'], 1], [['T07', 'T02', 'T03', 'T01'], 1]],
+    }[level] || [];
+    for (const [pool, n] of spec) pick(pool, n);
+    pick(all, size);
+    return out.slice(0, size);
+  }
+
+  // ── AI: 이동=탄 궤적 예측 회피(난이도별 반응 주기·예측 시간·실수), 카드=난이도별 주기로 판단 ──
+  const newAi = (level = 'hard') => ({ next: 0, pick: -1, lv: LEVELS[level] || LEVELS.hard });
+  const DIRS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+  function aiMove(s, p, o, ai) {
+    const L = ai.lv, ab = islandX(p.id), R = C.PLAYER_R, mv = ai.mv || (ai.mv = { dx: 0, dy: 0, until: -1, danger: 1e9 });
+    // 배회: 위협이 없으면 상대 x에서 먼 쪽(자기 섬 바깥쪽)을 오가며 이동 + 무작위 멈춤. 위협이 있으면 회피 입력이 우선
     const wd = ai.w || (ai.w = { until: 0, tx: p.x, ty: p.y, idle: false });
     if (s.el + 5 < wd.until) wd.until = 0; // 재시작 대비
     if (s.el >= wd.until) {
-      if (!wd.idle && Math.random() < 0.35) { wd.idle = true; wd.until = s.el + rnd(0.3, 1.1); } // 이동 중 가끔 멈춤
+      if (!wd.idle && rand() < 0.35) { wd.idle = true; wd.until = s.el + rnd(0.3, 1.1); } // 이동 중 가끔 멈춤
       else {
         wd.idle = false; wd.until = s.el + rnd(0.5, 1.6);
-        const away = p.x >= o.x ? 1 : -1, far = away > 0 ? ab[1] - r : ab[0] + r, span = ab[1] - ab[0] - 2 * r;
+        const away = p.x >= o.x ? 1 : -1, far = away > 0 ? ab[1] - R : ab[0] + R, span = ab[1] - ab[0] - 2 * R;
         wd.tx = far - away * rnd(0, 0.6) * span; // 상대와 먼 쪽 60% 구간에서 목표 선택
-        wd.ty = rnd(C.TOP + r, C.BOT - r);
+        wd.ty = rnd(C.TOP + R, C.BOT - R);
       }
     }
+    if (s.el + 5 < mv.until) mv.until = -1;
+    if (s.el < mv.until) return mv; // 반응 지연: 다음 판단 시각까지 이전 입력 유지
+    mv.until = s.el + L.react;
+    if (L.lapse > 0 && rand() < L.lapse) return mv; // 판단을 놓침(이전 입력 유지)
+
+    const bs = s.pool.filter(x => x.active && x.owner === o.id && (x.x - p.x) ** 2 + (x.y - p.y) ** 2 < L.sight * L.sight);
+    const ls = s.fxs.filter(f => f.owner === o.id && (s.el >= f.hot || f.hot - s.el <= L.laser)); // 아직 예고 전인 레이저는 선행 시간 안에서만 의식
+    const n = bs.length, DT = 0.05, N = Math.max(1, Math.round((ls.length ? Math.max(L.hor, L.laser) : L.hor) / DT)), K1 = 5;
+    const bx = new Float32Array((N + 1) * n), by = new Float32Array((N + 1) * n), rr = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const b = bs[i]; rr[i] = b.r + R;
+      if (L.exact && b.upd && !b.sfx) { // 흔들림·가감속·빈틈 이동 탄: 탄의 갱신 함수를 복사본에 돌려 실제 궤적을 예측(부작용 있는 탄은 제외)
+        const c = Object.assign({}, b);
+        for (let k = 0; k <= N; k++) { bx[k * n + i] = c.x; by[k * n + i] = c.y; c.age += DT; c.upd(c); c.x += c.vx * DT; c.y += c.vy * DT; }
+      } else for (let k = 0; k <= N; k++) { bx[k * n + i] = b.x + b.vx * k * DT; by[k * n + i] = b.y + b.vy * k * DT; }
+    }
+    let fx = 0, fy = 0;
+    // 두 단계 입력(a를 0.25초, 이후 b)을 따라갔을 때 최소 여유 거리(탄 표면~플레이어 표면). 스텝 사이는 선분으로 보간해 고속탄 통과를 막음
+    const clearOf = (a, b) => {
+      let qx = p.x, qy = p.y, min = 1e9;
+      for (let k = 0; k < N; k++) {
+        const dir = k < K1 ? a : b, il = Math.hypot(dir[0], dir[1]) || 1;
+        const nx = clamp(qx + dir[0] / il * C.MOVE * DT, ab[0] + R, ab[1] - R), ny = clamp(qy + dir[1] / il * C.MOVE * DT, C.TOP + R, C.BOT - R);
+        for (let i = 0; i < n; i++) {
+          const r0x = bx[k * n + i] - qx, r0y = by[k * n + i] - qy, dx = bx[(k + 1) * n + i] - nx - r0x, dy = by[(k + 1) * n + i] - ny - r0y, dd = dx * dx + dy * dy;
+          const tt = dd > 0 ? clamp(-(r0x * dx + r0y * dy) / dd, 0, 1) : 0, c = Math.hypot(r0x + dx * tt, r0y + dy * tt) - rr[i];
+          if (c < min) min = c;
+        }
+        const t = s.el + (k + 1) * DT;
+        for (const f of ls) if (t >= f.hot && t < f.until) {
+          const ex = Math.max(f.x - nx, 0, nx - f.x - f.w), ey = Math.max(f.y - ny, 0, ny - f.y - f.h);
+          const c = (ex === 0 && ey === 0 ? -Math.min(nx - f.x, f.x + f.w - nx, ny - f.y, f.y + f.h - ny) : Math.hypot(ex, ey)) - R;
+          if (c < min) min = c;
+        }
+        qx = nx; qy = ny;
+      }
+      fx = qx; fy = qy;
+      return min;
+    };
+    mv.danger = (n || ls.length) ? clearOf(DIRS[0], DIRS[0]) + R : 1e9;
+    let best = -1e9, bd = DIRS[0];
+    if (mv.danger < 1e9) for (const a of DIRS) for (const b of L.plan2 ? DIRS : [a]) {
+      const c = clearOf(a, b), sc = Math.min(c - L.margin, 80) - 0.02 * Math.hypot(fx - (ab[0] + ab[1]) / 2, fy - (C.TOP + C.BOT) / 2);
+      if (sc > best) { best = sc; bd = a; }
+    }
+    mv.dx = bd[0]; mv.dy = bd[1];
     let wx = 0, wy = 0;
     if (!wd.idle) { wx = Math.abs(wd.tx - p.x) > 8 ? Math.sign(wd.tx - p.x) : 0; wy = Math.abs(wd.ty - p.y) > 8 ? Math.sign(wd.ty - p.y) : 0; }
-    const wm = mins[wx + ',' + wy];
-    if (danger > 70 && wm > 50) { inp.dx = wx; inp.dy = wy; } // 안전할 때만 배회 적용
+    if (mv.danger > 70 && (mv.danger === 1e9 || clearOf([wx, wy], [wx, wy]) + R > 50)) { mv.dx = wx; mv.dy = wy; } // 안전할 때만 배회 적용
+    return mv;
+  }
+
+  function aiInput(s, p, ai) {
+    const o = foe(s, p), L = ai.lv || (ai.lv = LEVELS.hard), inp = newInp(), mv = aiMove(s, p, o, ai), danger = mv.danger;
+    inp.dx = mv.dx; inp.dy = mv.dy;
     if (ai.next > s.el + 1) { ai.next = 0; ai.pick = -1; }
     if (s.el < ai.next) return inp;
-    if (ai.pick >= 0) { inp.sel = ai.pick; ai.pick = -1; ai.next = s.el + rnd(0.4, 0.9); return inp; } // 두 번째 입력: 같은 슬롯 키 한 번 더 = 발동
-    ai.next = s.el + rnd(0.4, 0.9);
+    if (ai.pick >= 0) { inp.sel = ai.pick; ai.pick = -1; ai.next = s.el + rnd(...L.think); return inp; } // 두 번째 입력: 같은 슬롯 키 한 번 더 = 발동
+    ai.next = s.el + rnd(...L.think);
     if (p.deck.length === 0 && p.grave.length > 0 && p.mana >= redrawCost(p) && (p.pend > 0 || p.hand.length <= 2)) { inp.redraw = true; return inp; }
-    const atk = p.hand.some(h => Cards[h].kind === 'atk' && Cards[h].cost >= 3);
+    const sm = L.smart, kindOf = id => Cards[id].kind;
+    const near = s.pool.filter(x => x.active && x.owner === o.id && Math.abs(x.x - p.x) < 300).length;
+    const atk = p.hand.some(h => kindOf(h) === 'atk' && Cards[h].cost >= 3);
+    const buffed = p.boost || p.copy;
     const usable = id => {
       const c = Cards[id];
       if (c.cost > p.mana || (c.kind === 'trap' && p.traps.length >= C.TRAPS)) return false;
       switch (id) {
         case 'S01': return p.mana <= 5;
-        case 'S02': return danger < 40;
-        case 'S12': return danger < 40 && p.inv < 1;
+        case 'S02': return danger < (sm > 1 ? 50 : 40);
+        case 'S12': return (danger < 40 || (sm > 1 && p.lives <= 2 && danger < 60)) && p.inv < 1;
         case 'S13': return p.ref < 1 && p.mana <= 8;
-        case 'S09': return bs.length > 40;
+        case 'S09': return near > 40;
         case 'S04': return p.hand.length <= 3;
-        case 'S03': case 'S11': return atk;
+        case 'S03': case 'S11': return atk && !(id === 'S03' ? p.boost : p.copy);
         case 'S08': return false;
+        case 'S06': return sm === 0 || o.mana >= 4;
+        case 'S05': return sm === 0 || near > 12;
+        case 'S07': case 'S10': return sm === 0 || (p.hand.some(h => kindOf(h) === 'atk' && Cards[h].cost <= p.mana - c.cost));
         default: return true;
       }
     };
-    const cand = p.hand.map((id, i) => ({ i, w: Cards[id].cost + 1, ok: usable(id) })).filter(x => x.ok);
-    let r0 = Math.random() * cand.reduce((a, x) => a + x.w, 0);
+    const reserve = sm > 1 && p.hand.includes('S02') ? 3 : 0; // 지옥: 대시용 마나를 남겨 둠
+    const weight = id => {
+      const c = Cards[id]; let w = c.cost + 1;
+      if (sm > 0) {
+        if (buffed && c.kind === 'atk') w *= 3;                  // 강화/복사 켜져 있으면 공격 우선
+        if (p.mana >= 8) w = (c.cost + 1) ** 2;                   // 마나가 넘치면 비싼 카드로 소모
+        if (c.kind === 'trap' && p.traps.length < 2) w *= 1.5;   // 함정은 미리 깔아 둠
+      }
+      return w;
+    };
+    const cand = p.hand.map((id, i) => ({ i, id, w: weight(id), ok: usable(id) && !(reserve && p.mana - Cards[id].cost < reserve && id !== 'S02' && id !== 'S12') })).filter(x => x.ok);
+    let r0 = rand() * cand.reduce((a, x) => a + x.w, 0);
     for (const x of cand) if ((r0 -= x.w) <= 0) { inp.sel = x.i; if (p.sel !== x.i) { ai.pick = x.i; ai.next = s.el + 0.15; } break; }
     return inp;
   }
 
-  const Sim = { C, init, parseCards, makeState, step, playCard, playFree, redraw, redrawCost, islandX, mult, newInp, newAi, aiInput, dirOf };
+  const Sim = { C, init, parseCards, makeState, step, playCard, playFree, redraw, redrawCost, islandX, mult, newInp, newAi, aiInput, aiDeck, dirOf, LEVELS };
   if (typeof module !== 'undefined') module.exports = Sim; else root.Sim = Sim;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -21,7 +21,7 @@
   #deck .grid { flex:1; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:8px; align-content:start; padding-right:6px }
   #deck .c { border:2px solid #333; border-radius:6px; padding:8px; cursor:pointer; opacity:.4; background:#14161e; min-height:84px }
   #deck .c.sel { opacity:1; border-color:#8f8 } #deck .c .h { display:flex; justify-content:space-between; font-weight:bold; margin-bottom:4px }
-  #deck .c .co { background:#2a6; border-radius:50%; width:22px; height:22px; text-align:center; line-height:22px }
+  #deck .c .co { background:#2468b8; border-radius:50%; width:22px; height:22px; text-align:center; line-height:22px }
   #deck .c .d { font-size:12px; color:#bbb; line-height:1.4 } #deck .ex { color:#fb4; font-size:11px }
   #deck .atk { background:#2a1414 } #deck .skill { background:#14202e } #deck .trap { background:#221430 }
 </style>
@@ -31,8 +31,25 @@
     <button id="d_back">← 뒤로 (Esc)</button><button id="d_go">게임 시작</button></div>
   <div class="grid" id="d_grid"></div>
 </div>
+<style>
+  #net { display:none; position:fixed; inset:0; background:#080a12f2; color:#fff; font:15px 'Malgun Gothic',sans-serif; flex-direction:column; align-items:center; justify-content:center; gap:16px }
+  #net .row { display:flex; gap:8px; align-items:center }
+  #net input { background:#14161e; color:#fff; border:1px solid #556; border-radius:4px; padding:7px 10px; font:inherit }
+  #net button { background:#222a3c; color:#fff; border:1px solid #556; border-radius:4px; padding:7px 14px; cursor:pointer; font:inherit }
+  #net button:disabled { opacity:.35; cursor:default } #n_msg { min-height:26px; color:#8cf; font-size:17px } #n_info { font-size:12px; color:#889 }
+</style>
+<div id="net">
+  <b style="font-size:24px">온라인 대전</b>
+  <div class="row">서버 <input id="n_url" size="30" spellcheck="false"><button id="n_conn">연결</button></div>
+  <div class="row"><button id="n_quick">빠른 매칭</button><span style="color:#667">|</span><button id="n_host">방 만들기</button>
+    <input id="n_code" size="5" maxlength="4" placeholder="코드" style="text-transform:uppercase;text-align:center"><button id="n_join">참가</button></div>
+  <div id="n_msg"></div>
+  <div class="row"><button id="n_cancel">매칭 취소</button><button id="n_back">← 나가기 (Esc)</button></div>
+  <div id="n_info"></div>
+</div>
 <script src="cards.js"></script>
 <script src="sim.js"></script>
+<script src="net.js"></script>
 <script>
 // 웹판 뷰: Sim(sim.js)을 2D 캔버스로 단순하게 그린다. 규칙은 sim.js/DESIGN.md.
 Sim.init(window.CARDS_CSV);
@@ -58,11 +75,13 @@ function beep(f0, f1, dur, type = 'square', vol = 0.06) {
 const SFX = { atk: () => beep(520, 180, 0.12), skill: () => beep(400, 800, 0.15, 'sine', 0.08), trap: () => beep(300, 200, 0.2, 'triangle', 0.08),
   hit: () => beep(200, 40, 0.35, 'sawtooth', 0.1), fail: () => beep(120, 100, 0.1), redraw: () => beep(300, 600, 0.1, 'triangle'),
   over: () => { beep(440, 220, 0.6, 'sine', 0.1); beep(330, 110, 0.8, 'sine', 0.1); } };
-const held = new Set(), pressed = new Set();
+const held = new Set(), pressed = new Set(), actQ = []; // actQ: 온라인용 슬롯/재구성 키 입력 큐(틱이 소비할 때까지 보관)
 const norm = c => c.replace('Numpad', 'Digit');
 addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') { if (e.code === 'Escape') e.target.blur(); return; } // 서버 주소·방 코드 입력 중엔 게임 키로 처리하지 않음
   const c = norm(e.code);
   initAudio();
+  if (!e.repeat && actQ.length < 16 && (c === KEYS.p1.redraw || KEYS.p1.slots.includes(c))) actQ.push(c);
   if (c === 'Backquote') { e.preventDefault(); if (!e.repeat) toggleCheat(); return; }
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Slash', 'Space'].includes(c)) e.preventDefault();
   if (!e.repeat) pressed.add(c);
@@ -80,29 +99,32 @@ function readInp(k) {
   return inp;
 }
 
-let s = Sim.makeState(), vsAI = true, menu = true, paused = false, ai = Sim.newAi();
-const start = () => { menu = false; building = false; dk.style.display = 'none'; s = Sim.makeState(decks); ai = Sim.newAi(); };
+let s = Sim.makeState(), vsAI = true, menu = true, paused = false, ai = Sim.newAi(), lv = 'normal', lvPick = false;
+const LV_KEYS = { Digit1: 'normal', Digit2: 'hard', Digit3: 'hell' }, lvOpt = () => vsAI ? { manaX: { p2: Sim.LEVELS[lv].mana } } : undefined;
+const start = () => { if (vsAI) decks.p2 = Sim.aiDeck(lv, DECK_SIZE); /* AI 덱은 난이도별로 AI가 직접 편성 */ menu = false; building = false; dk.style.display = 'none'; s = Sim.makeState(decks, lvOpt()); ai = Sim.newAi(lv); };
 
 // ── 덱 편성 화면(DESIGN §3): 전 카드 목록, 선택한 카드만 활성화, 스크롤. 마우스 조작 ──
 const DECK_SIZE = 10, dk = document.getElementById('deck'), $ = id => document.getElementById(id);
-const IDS = Object.keys(Sim.Cards), KNAME = { all: '전체', atk: '공격', skill: '스킬', trap: '함정' };
+const KORD = { atk: 0, skill: 1, trap: 2 };
+const IDS = Object.keys(Sim.Cards).sort((a, b) => KORD[Sim.Cards[a].kind] - KORD[Sim.Cards[b].kind] || a.localeCompare(b, 'en', { numeric: true })),KNAME = { all: '전체', atk: '공격', skill: '스킬', trap: '함정' };
 let building = false, decks = { p1: [], p2: [] }, who = 'p1', kindF = 'all';
 const randDeck = () => IDS.slice().sort(() => Math.random() - 0.5).slice(0, DECK_SIZE);
-function openBuilder(ai_) {
-  vsAI = ai_; building = true; kindF = 'all'; who = 'p1'; dk.style.display = 'flex';
-  if (decks.p1.length !== DECK_SIZE) decks.p1 = randDeck();
-  if (decks.p2.length !== DECK_SIZE) decks.p2 = randDeck();
+let netMode = false; // 덱 편성 후 온라인 매칭으로 이어가는 모드
+function openBuilder(ai_, onl) {
+  vsAI = ai_; netMode = !!onl; building = true; kindF = 'all'; who = 'p1'; dk.style.display = 'flex';
+  decks.p1 = []; decks.p2 = []; // 편성 화면은 항상 빈 덱으로 시작(랜덤/직접 선택으로 채움)
   renderDeck();
 }
 function renderDeck() {
-  const d = decks[who], ok = decks.p1.length === DECK_SIZE && (vsAI || decks.p2.length === DECK_SIZE);
-  $('d_who').innerHTML = vsAI ? 'P1' : ['p1', 'p2'].map(p => `<button data-w="${p}" class="${p === who ? 'on' : ''}">${p.toUpperCase()} (${decks[p].length})</button>`).join('');
+  const solo = vsAI || netMode, d = decks[who], ok = decks.p1.length === DECK_SIZE && (solo || decks.p2.length === DECK_SIZE);
+  $('d_go').textContent = netMode ? '다음: 온라인 매칭' : '게임 시작';
+  $('d_who').innerHTML = solo ? (netMode ? '내 덱' : 'P1') : ['p1', 'p2'].map(p => `<button data-w="${p}" class="${p === who ? 'on' : ''}">${p.toUpperCase()} (${decks[p].length})</button>`).join('');
   $('d_cnt').textContent = `${d.length} / ${DECK_SIZE}`; $('d_cnt').className = 'cnt' + (d.length === DECK_SIZE ? ' full' : '');
   $('d_kind').innerHTML = Object.keys(KNAME).map(k => `<button data-k="${k}" class="${k === kindF ? 'on' : ''}">${KNAME[k]}</button>`).join('');
   $('d_go').disabled = !ok; $('d_go').title = ok ? '' : `덱을 ${DECK_SIZE}장으로 채우세요`;
   $('d_grid').innerHTML = IDS.filter(id => kindF === 'all' || Sim.Cards[id].kind === kindF).map(id => {
     const c = Sim.Cards[id];
-    return `<div class="c ${c.kind}${d.includes(id) ? ' sel' : ''}" data-id="${id}"><div class="h"><span>${id} ${c.name}</span><span class="co">${c.cost}</span></div>` +
+    return `<div class="c ${c.kind}${d.includes(id) ? ' sel' : ''}" data-id="${id}"><div class="h"><span>${c.name}</span><span class="co">${c.cost}</span></div>` +
       `<div class="d">${c.fx}</div>${c.exhaust ? '<div class="ex">⛔ 소멸</div>' : ''}</div>`;
   }).join('');
 }
@@ -116,23 +138,110 @@ dk.addEventListener('click', e => {
   else if (t.id === 'd_rand') decks[who] = randDeck();
   else if (t.id === 'd_clr') decks[who] = [];
   else if (t.id === 'd_back') { building = false; dk.style.display = 'none'; return; }
-  else if (t.id === 'd_go' && !t.disabled) { start(); return; }
+  else if (t.id === 'd_go' && !t.disabled) { if (netMode) openLobby(); else start(); return; }
   const top = $('d_grid').scrollTop; renderDeck(); $('d_grid').scrollTop = top;
 });
 const COL = { p1: ['#ff6b6b', '#ffd2a8'], p2: ['#6bd6ff', '#c4f4ff'] };
 const KIND = { atk: '#6b2929', skill: '#294a6b', trap: '#4a296b' };
 
+// ── 온라인 대전: 매칭 서버(server/) 접속 + 결정적 락스텝(net.js). 두 PC가 같은 시드·같은 입력으로 각자 Sim을 돌린다 ──
+// net = { cl, conn, phase:'lobby'|'wait'|'deck'|'play', mine, theirs, side, seed, ls, ask, end, warn, rtts }
+let net = null;
+const setMsg = t => { $('n_msg').textContent = t; };
+const savedUrl = () => { try { const u = localStorage.getItem('tcg_server'); if (u) return u; } catch { } return location.protocol.startsWith('http') ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host : 'ws://localhost:8080'; };
+function refreshNet() {
+  const on = net && net.conn, idle = on && net.phase === 'lobby';
+  for (const id of ['n_quick', 'n_host', 'n_join']) $(id).disabled = !idle;
+  $('n_cancel').disabled = !(on && net.phase === 'wait'); $('n_conn').disabled = !!(on || (net && net.connecting));
+}
+function openLobby() {
+  building = false; dk.style.display = 'none'; $('net').style.display = 'flex';
+  net = { phase: 'lobby', mine: decks.p1.slice(), conn: false, rtts: [] };
+  $('n_url').value = savedUrl(); $('n_info').textContent = ''; refreshNet(); netConnect();
+}
+function netConnect() {
+  const url = $('n_url').value.trim(); try { localStorage.setItem('tcg_server', url); } catch { }
+  if (net.cl) net.cl.close();
+  setMsg('연결 중…'); net.connecting = true; refreshNet();
+  try {
+    net.cl = new Net.Client(url, {
+      open() { net.conn = true; net.connecting = false; setMsg('연결됨 — 매칭 방식을 고르세요'); refreshNet(); },
+      msg: onNetMsg, pong: cl => onPong(cl),
+      error() { if (!net.conn) { net.connecting = false; setMsg('서버에 연결할 수 없습니다 (주소·서버 실행 여부 확인)'); refreshNet(); } },
+      close() { if (!net) return; const was = net.conn; net.conn = false; net.connecting = false;
+        if (net.phase === 'play') { if (!s.over) endNet('서버 연결이 끊겼습니다'); }
+        else { net.phase = 'lobby'; if (was) setMsg('서버 연결이 끊겼습니다'); } refreshNet(); },
+    });
+  } catch { net.connecting = false; setMsg('주소가 올바르지 않습니다 (예: ws://192.168.0.5:8080)'); refreshNet(); }
+}
+function onPong(cl) {
+  net.rtts.push(cl.rtt); if (net.rtts.length > 3) net.rtts.shift();
+  if (net.ls) net.ls.delay = Math.max(4, Math.min(18, Math.ceil(Math.max(...net.rtts) / (Net.STEP * 1000)) + 2)); // 지연이 크면 입력 버퍼(틱)를 늘림
+  $('n_info').textContent = `접속자 ${cl.online}명 · 서버 핑 ${Math.round(cl.rtt)}ms`;
+}
+const validDeck = d => Array.isArray(d) && d.length === DECK_SIZE && new Set(d).size === d.length && d.every(id => typeof id === 'string' && Sim.Cards[id]);
+function onNetMsg(m) {
+  if (m.t === 'room') { net.phase = 'wait'; setMsg(`방 코드 [ ${m.code} ] — 상대가 이 코드를 입력하면 시작합니다`); refreshNet(); }
+  else if (m.t === 'err') setMsg(m.msg);
+  else if (m.t === 'match') { net.side = m.side; net.seed = m.seed; net.phase = 'deck'; net.theirs = null; setMsg(`매칭 성공! 상대(${m.side === 'p1' ? 'P2' : 'P1'}) 덱 확인 중…`); refreshNet(); net.cl.send({ t: 'deck', deck: net.mine }); }
+  else if (m.t === 'deck') { if (!validDeck(m.deck)) { net.cl.send({ t: 'leave' }); net.phase = 'lobby'; setMsg('상대 덱이 올바르지 않아 취소했습니다'); refreshNet(); } else { net.theirs = m.deck; startOnline(); } }
+  else if (m.t === 'in' || m.t === 'h') { if (net.ls) net.ls.recv(m); }
+  else if (m.t === 'peer_left') {
+    if (net.phase === 'play') { if (!s.over) { s.result = net.side; endNet('상대가 나갔습니다 — 승리'); } }
+    else { net.phase = 'lobby'; setMsg('상대가 나갔습니다'); refreshNet(); }
+  }
+}
+const toInp = a => ({ dx: Math.sign(+a[0] || 0), dy: Math.sign(+a[1] || 0), sel: Number.isInteger(a[2]) && a[2] >= 0 && a[2] < C.HAND ? a[2] : -1, redraw: a[3] === 1 }); // 상대 입력은 검증 후 사용
+function sampleOnline() { // 이번 틱 내 입력: 방향=눌린 상태, 슬롯/재구성=큐에서 하나씩
+  const k = KEYS.p1; let sel = -1, rd = 0;
+  for (let i = 0; i < actQ.length;) { const c = actQ[i], si = k.slots.indexOf(c);
+    if (si >= 0 && sel < 0) { sel = si; actQ.splice(i, 1); } else if (c === k.redraw && !rd) { rd = 1; actQ.splice(i, 1); } else i++; }
+  return [(held.has(k.right) ? 1 : 0) - (held.has(k.left) ? 1 : 0), (held.has(k.down) ? 1 : 0) - (held.has(k.up) ? 1 : 0), sel, rd];
+}
+function startOnline() {
+  const d = net.side === 'p1' ? { p1: net.mine, p2: net.theirs } : { p1: net.theirs, p2: net.mine };
+  s = Sim.makeState(d, { seed: net.seed });
+  net.ls = new Net.Lockstep({ side: net.side, send: o => net.cl.send(o), sample: sampleOnline,
+    step: (a, b) => Sim.step(s, Net.STEP, toInp(a), toInp(b)), hash: () => Net.hashState(s),
+    onDesync: k => { net.warn = `동기 불일치 감지(틱 ${k}) — 결과가 서로 다를 수 있음`; }, onTimeout: () => endNet('상대 응답이 없습니다 — 연결 끊김') });
+  net.ask = false; net.end = net.warn = null; net.phase = 'play'; menu = false; paused = false; actQ.length = 0; $('net').style.display = 'none';
+}
+function endNet(text) { net.end = text; if (!s.over) { s.over = true; s.ev.push('over'); } if (!s.result) s.result = 'draw'; }
+function leaveNet() { if (net.cl) { net.cl.send({ t: 'leave' }); net.cl.close(); } $('net').style.display = 'none'; net = null; menu = true; paused = false; s = Sim.makeState(); }
+function netFrame(rawDt) {
+  if (net.phase !== 'play') { actQ.length = 0; if (pressed.has('Escape')) leaveNet(); return; }
+  if (s.over) { if (pressed.has('Enter')) leaveNet(); return; }
+  if (net.ask) { actQ.length = 0; if (pressed.has('Enter')) { leaveNet(); return; } if (pressed.has('Escape')) net.ask = false; }
+  else if (pressed.has('Escape')) net.ask = true;
+  net.ls.update(rawDt); // 나가기 확인창이 떠도 게임은 계속 진행(상대가 멈추지 않으므로)
+}
+$('net').addEventListener('click', e => {
+  const id = e.target.id; if (!net) return;
+  if (id === 'n_conn') netConnect();
+  else if (id === 'n_quick') { net.cl.send({ t: 'quick' }); net.phase = 'wait'; setMsg('상대를 찾는 중… (다른 사람이 빠른 매칭을 누르면 시작)'); refreshNet(); }
+  else if (id === 'n_host') net.cl.send({ t: 'host' });
+  else if (id === 'n_join') net.cl.send({ t: 'join', code: $('n_code').value });
+  else if (id === 'n_cancel') { net.cl.send({ t: 'cancel' }); net.phase = 'lobby'; setMsg('취소했습니다'); refreshNet(); }
+  else if (id === 'n_back') leaveNet();
+});
+
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (pressed.has('F2')) { vsAI = !vsAI; s = Sim.makeState(); ai = Sim.newAi(); }
+  const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
+  if (net) netFrame(raw);
+  else {
+  if (pressed.has('F2')) { vsAI = !vsAI; s = Sim.makeState(null, lvOpt()); ai = Sim.newAi(lv); }
   if (building) { if (pressed.has('Escape')) { building = false; dk.style.display = 'none'; } }
-  else if (menu) { if (pressed.has('Digit1')) openBuilder(true); else if (pressed.has('Digit2')) openBuilder(false); }
+  else if (menu) {
+    if (lvPick) { const k = Object.keys(LV_KEYS).find(c => pressed.has(c)); if (k) { lv = LV_KEYS[k]; lvPick = false; openBuilder(true); } else if (pressed.has('Escape')) lvPick = false; }
+    else if (pressed.has('Digit1')) lvPick = true; else if (pressed.has('Digit2')) openBuilder(false); else if (pressed.has('Digit3')) openBuilder(false, true);
+  }
   else if (s.over) { if (pressed.has('Enter')) { menu = true; } }
   else if (pressed.has('Escape')) paused = !paused;
   else if (paused && pressed.has('Enter')) paused = false;
   else if (paused && pressed.has('KeyR')) { paused = false; menu = true; }
   else if (!menu && !paused) Sim.step(s, dt, readInp(KEYS.p1), vsAI ? Sim.aiInput(s, s.p2, ai) : readInp(KEYS.p2));
+  }
   for (const e of s.ev) { SFX[e]?.(); if (e === 'hit') shake = 14; }
   s.ev.length = 0;
   pressed.clear();
@@ -251,9 +360,10 @@ function draw() {
   // 상단 HUD (스타2 "팀 남은 목숨" 패널 느낌)
   panel(450, 8, 380, 42, '#4aa8ff'); panel(10, 8, 330, 42, COL.p1[0]); panel(940, 8, 330, 42, COL.p2[0]);
   txt(`${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}   탄 ${s.active}/${C.MAX_BULLETS}${Sim.mult(s.el) > 1 ? '   +' + Math.round((Sim.mult(s.el) - 1) * 100) + '%' : ''}`, 640, 30, 22, '#fff', 'center');
-  txt('F2: ' + (vsAI ? 'AI 대전 (P2=AI)' : '로컬 2인') + '   Esc: 일시정지   카드: 슬롯 키 한 번=선택, 한 번 더=발동', 640, 58, 13, '#888', 'center');
-  txt('이동: 방향키 (↑←↓→)', 20, 54, 13, '#aaa', 'left');
-  txt('이동: ' + (vsAI ? 'AI' : 'WASD'), 1260, 54, 13, '#aaa', 'right');
+  if (net) txt('온라인 대전   Esc: 나가기   카드: 슬롯 키(1~7) 한 번=선택, 한 번 더=발동   재구성: 8', 640, 58, 13, '#888', 'center'); else
+  txt('F2: ' + (vsAI ? 'AI 대전 · ' + Sim.LEVELS[lv].name : '로컬 2인') + '   Esc: 일시정지   카드: 슬롯 키 한 번=선택, 한 번 더=발동', 640, 58, 13, '#888', 'center');
+  txt(net ? (net.side === 'p1' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: 방향키 (↑←↓→)', 20, 54, 13, '#aaa', 'left');
+  txt(net ? (net.side === 'p2' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: ' + (vsAI ? 'AI' : 'WASD'), 1260, 54, 13, '#aaa', 'right');
   for (const [p, x, al] of [[s.p1, 20, 'left'], [s.p2, 1260, 'right']])
     txt(`${p.id.toUpperCase()}  ${'♥'.repeat(p.lives)}${'♡'.repeat(C.LIVES - p.lives)}  함정 ${'●'.repeat(p.traps.length)}${'○'.repeat(C.TRAPS - p.traps.length)}${p.freeze > 0 ? ' 빙결' : ''}`, x, 30, 22, '#fff', al);
   for (const p of [s.p1, s.p2]) {
@@ -266,12 +376,18 @@ function draw() {
   // 하단 HUD: 마나·핸드
   const hg = g.createLinearGradient(0, 566, 0, C.H); hg.addColorStop(0, '#2a3350'); hg.addColorStop(.06, '#151b2e'); hg.addColorStop(1, '#080a12');
   g.fillStyle = hg; g.fillRect(0, 566, C.W, 154); box(0, 566, C.W, 2, '#4aa8ff'); box(0, 568, C.W, 1, 'rgba(255,255,255,.25)');
-  hand(s.p1, KEYS.p1, 14); hand(s.p2, KEYS.p2, C.W - 14 - (C.HAND * 88 - 4));
+  hand(s.p1, KEYS.p1, 14, net && net.side !== 'p1'); hand(s.p2, net ? KEYS.p1 : KEYS.p2, C.W - 14 - (C.HAND * 88 - 4), net && net.side !== 'p2'); // 온라인: 내 키는 항상 P1 키맵, 상대 손패는 가림
 
   const dim = (a, t, sub) => { box(0, 0, C.W, C.H, `rgba(0,0,0,${a})`); txt(t, 640, 300, 36, '#fff', 'center'); sub.forEach((l, i) => txt(l, 640, 360 + i * 40, i ? 22 : 24, '#fff', 'center')); };
-  if (s.over) { box(0, 280, C.W, 140, 'rgba(0,0,0,.6)'); txt(s.result === 'draw' ? '무승부' : s.result.toUpperCase() + ' 승리', 640, 340, 36, '#fff', 'center'); txt('Enter: 다시 시작 (모드 선택)', 640, 385, 18, '#fff', 'center'); }
+  if (s.over) { box(0, 280, C.W, 140, 'rgba(0,0,0,.6)'); txt(net ? (net.end || (s.result === 'draw' ? '무승부' : s.result === net.side ? '승리!' : '패배')) : s.result === 'draw' ? '무승부' : s.result.toUpperCase() + ' 승리', 640, 340, 36, '#fff', 'center'); txt(net ? 'Enter: 나가기 (모드 선택)' : 'Enter: 다시 시작 (모드 선택)', 640, 385, 18, '#fff', 'center'); }
+  if (net && net.phase === 'play') {
+    txt(`핑 ${Math.round(net.cl.rtt)}ms · 입력 지연 ${net.ls.delay}틱${net.warn ? '' : ''}`, 640, 76, 13, net.cl.rtt > 150 ? '#f66' : '#7c7', 'center');
+    if (net.warn) txt(net.warn, 640, 96, 16, '#f66', 'center', true);
+    if (net.ls.waiting && net.ls.waitT > 0.3 && !s.over) txt('상대 입력 대기 중…', 640, 300, 28, '#fff', 'center', true);
+    if (net.ask) dim(0.7, '경기를 나갈까요?', ['Enter: 나가기 (기권패)', 'Esc: 계속 (경기는 계속 진행 중)']);
+  }
   if (paused) dim(0.7, '일시정지', ['Enter: 이어하기', 'R: 모드 선택(다시 시작)']);
-  if (menu) dim(0.8, '모드 선택', ['1: AI 대전 (P2=AI)', '2: 로컬 2인']);
+  if (menu) lvPick ? dim(0.8, '난이도 선택', ['1: 보통', '2: 어려움', '3: 지옥 (AI 마나 2배)', 'Esc: 뒤로']) : dim(0.8, '모드 선택', ['1: AI 대전 (P2=AI)', '2: 로컬 2인', '3: 온라인 대전']);
   g.restore();
 }
 
@@ -289,21 +405,22 @@ function icon(id, cx, cy, px) {
   for (let r = 0; r < 8; r++) { const b = parseInt(h.substr(r * 2, 2), 16); for (let c = 0; c < 8; c++) if (b & (128 >> c)) box(cx + (c - 4) * px, cy + (r - 4) * px, px, px, 'rgba(255,255,255,.16)'); }
 }
 
-function hand(p, k, x0) {
+function hand(p, k, x0, hidden) { // hidden: 온라인 상대 손패(장수만 보이고 내용·덱 정보는 가림)
   const Wc = 84, G = 4, Y = 602, H = 72, full = C.HAND * (Wc + G) - G;
   box(x0, 572, full, 26, '#1a1d2e'); const mg = g.createLinearGradient(0, 572, 0, 598); mg.addColorStop(0, '#6fd0ff'); mg.addColorStop(1, '#2468b8');
   g.fillStyle = mg; g.fillRect(x0, 572, full * p.mana / C.MANA_MAX, 26);
   for (let i = 1; i < C.MANA_MAX; i++) box(x0 + full * i / C.MANA_MAX, 572, 1, 26, 'rgba(0,0,0,.45)'); // 마나 1칸 눈금
-  txt(`마나 ${p.mana.toFixed(1)}/${C.MANA_MAX}  덱 ${p.deck.length} 무덤 ${p.grave.length}${p.pend > 0 ? ' 드로보류 ' + p.pend : ''}  재구성(${label(k.redraw)}) ${Sim.redrawCost(p)}`, x0 + 6, 585, 14, '#fff');
-  const sel = Math.min(p.sel, p.hand.length - 1);
+  txt(hidden ? `마나 ${p.mana.toFixed(1)}/${C.MANA_MAX}  손패 ${p.hand.length}장` : `마나 ${p.mana.toFixed(1)}/${C.MANA_MAX}  덱 ${p.deck.length} 무덤 ${p.grave.length}${p.pend > 0 ? ' 드로보류 ' + p.pend : ''}  재구성(${label(k.redraw)}) ${Sim.redrawCost(p)}`, x0 + 6, 585, 14, '#fff');
+  const sel = hidden ? -1 : Math.min(p.sel, p.hand.length - 1);
   for (let i = 0; i < C.HAND; i++) {
-    const x = x0 + i * (Wc + G), c = i < p.hand.length ? Sim.Cards[p.hand[i]] : null, dim = c && p.mana < c.cost;
-    box(x, Y, Wc, H, !c ? '#222' : dim ? '#383838' : KIND[c.kind]);
+    const x = x0 + i * (Wc + G), back = hidden && i < p.hand.length, c = !hidden && i < p.hand.length ? Sim.Cards[p.hand[i]] : null, dim = c && p.mana < c.cost;
+    box(x, Y, Wc, H, back ? '#2b3046' : !c ? '#222' : dim ? '#383838' : KIND[c.kind]);
+    if (back) txt('?', x + Wc / 2, Y + H / 2, 28, '#667', 'center');
     if (c) icon(c.id, x + Wc / 2, Y + H / 2, 8);
     const bc = i === sel ? (p.fail > 0 ? '#f33' : '#ff0') : '#555';
     box(x, Y, Wc, 2, bc); box(x, Y + H - 2, Wc, 2, bc); box(x, Y, 2, H, bc); box(x + Wc - 2, Y, 2, H, bc);
     if (c) { txt(c.name + (c.exhaust ? '※' : ''), x + Wc / 2, Y + 48, 16, dim ? '#999' : '#fff', 'center'); txt(String(c.cost), x + 6, Y + 14, 15, dim ? '#999' : '#6bd6ff'); }
-    txt(label(k.slots[i]), x + Wc - 4, Y + 12, 11, '#aaa', 'right');
+    if (!hidden) txt(label(k.slots[i]), x + Wc - 4, Y + 12, 11, '#aaa', 'right');
   }
   if (sel >= 0 && sel < p.hand.length) { // 선택 카드 설명(2줄 줄바꿈)
     const c = Sim.Cards[p.hand[sel]], t = `${c.name}: ${c.kind === 'trap' ? '함정: ' : ''}${c.fx}`, per = 36;
@@ -314,7 +431,7 @@ function hand(p, k, x0) {
 // ── 치트 창: ` (백틱)로 열기/닫기. 열려 있어도 게임은 계속 진행 ──
 let cheatOpen = false;
 const ch = document.getElementById('cheat');
-function toggleCheat() { cheatOpen = !cheatOpen; ch.style.display = cheatOpen ? 'block' : 'none'; held.clear(); if (cheatOpen) document.activeElement.blur(); }
+function toggleCheat() { if (net) return; /* 온라인에선 치트 금지(상태 어긋남) */ cheatOpen = !cheatOpen; ch.style.display = cheatOpen ? 'block' : 'none'; held.clear(); if (cheatOpen) document.activeElement.blur(); }
 const opts = Object.keys(Sim.Cards).map(id => `<option value="${id}">${id} ${Sim.Cards[id].name}</option>`).join('');
 ch.innerHTML = '<b>치트 (` 로 닫기)</b><br>' + ['p1', 'p2'].map(id => `${id.toUpperCase()}: <button data-a="mana" data-p="${id}">마나 가득</button> <button data-a="life" data-p="${id}">생명+1</button> <button data-a="dmg" data-p="${id}">생명-1</button> <button data-a="inv" data-p="${id}">무적 10초</button> <select id="c_${id}">${opts}</select> <button data-a="give" data-p="${id}">핸드에 지급</button> <button data-a="play" data-p="${id}">즉시 발동</button><br>`).join('') +
   '<button data-a="time">+30초</button> <button data-a="clear">탄 전부 제거</button>';
