@@ -160,9 +160,6 @@ const bgCv = document.createElement('canvas'); bgCv.width = C.W; bgCv.height = C
     b.save(); b.beginPath(); b.rect(x0, T, w, B - T); b.clip();
     b.fillStyle = '#1b1e26'; b.fillRect(x0, T, w, B - T);
     for (let y = T, j = 0; y < B; y += 42, j++) for (let x = x0, i = 0; x < x1; x += 42, i++) { b.fillStyle = (i + j) % 2 ? '#20232c' : '#191b22'; b.fillRect(x, y, 42, 42); }
-    b.strokeStyle = 'rgba(0,0,0,.55)'; b.lineWidth = 1; b.beginPath(); // 다이아몬드 플레이트 이음매
-    for (let k = -B; k < w + B; k += 42) { b.moveTo(x0 + k, T); b.lineTo(x0 + k + (B - T), B); b.moveTo(x0 + k + (B - T), T); b.lineTo(x0 + k, B); }
-    b.stroke();
     const sh = b.createLinearGradient(0, T, 0, B); sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(.25, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.35)');
     b.fillStyle = sh; b.fillRect(x0, T, w, B - T);
     b.fillStyle = `rgba(${tint},.07)`; b.fillRect(x0, T, w, B - T); // 진영 색 살짝
