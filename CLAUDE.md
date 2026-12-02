@@ -38,3 +38,4 @@
 - 시작 시 `SelfTest.Run()`은 에디터·개발 빌드에서만 실행(`#if UNITY_EDITOR || DEVELOPMENT_BUILD`)
 - 에셋: 3D 에셋은 **적용 취소됨**(현재 프리미티브 모양). 기존 glb·텍스처는 `Assets/varco3d/unapplied/`에 보관 — 다시 쓰려면 `Resources/` 아래로 되돌린다(`ASSETS.md` 참고)
 - 실행: Unity로 `Unity/` 열기 → `Assets/Scenes/Main.unity` 재생(메뉴 TCGSHOOT > Build Main Scene으로 재생성 가능). 자동 점검(배치): `Unity.exe -batchmode -nographics -projectPath Unity -executeMethod TCG.EditorTools.RunTests -logFile 로그` → 종료 코드 0, 로그에 "selfTest 통과"
+- **작업 후엔 항상 커밋 & 푸시** (`origin/main`, https://github.com/mshyuk999-stack/TCGShooter). `Unity/`·`ASSETS.md`는 `.gitignore`로 제외(웹판만 올림)
