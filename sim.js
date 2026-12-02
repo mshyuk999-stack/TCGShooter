@@ -191,7 +191,7 @@
       case 'S06': f.mana = Math.max(0, f.mana - 2); break;
       case 'S07': s.zones.push({ id: f.id, f: 1.3, until: s.el + 5 }); break;
       case 'S08': { const n = pl.hand.length; pl.grave.push(...pl.hand); pl.hand = []; for (let i = 0; i < n - 1; i++) draw1(pl); break; }
-      case 'S09': { const ab = islandX(p.id); for (const x of s.pool) if (x.active && x.x >= ab[0] && x.x <= ab[1]) release(s, x); break; }
+      case 'S09': { const ab = islandX(p.id); for (const x of s.pool) if (x.active && x.owner !== p.id && x.x >= ab[0] && x.x <= ab[1]) release(s, x); break; }
       case 'S10': f.freeze = Math.max(f.freeze, 1.5); break;
       case 'S11': pl.copy = true; break;
       case 'S12': pl.inv = Math.max(pl.inv, C.INV_CARD); break;
