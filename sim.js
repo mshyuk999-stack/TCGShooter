@@ -142,8 +142,7 @@
       case 'A05': { const n = cnt(20, m), g = C.TOP + Math.random() * (Span - GAP), ox = p.x + d * 30;
         for (let i = 0; i < n; i++) { const y = C.TOP + (i + 0.5) * Span / n;
           if (y < g || y >= g + GAP) later(s, i * 1.2 / n, () => add(s, ox, y, d * 160, 0, p.id)); } break; }
-      case 'A06': { const n = cnt(20, m), ox = p.x + d * 30, g1 = rnd(C.TOP, C.BOT - GAP); let g2;
-        do g2 = rnd(C.TOP, C.BOT - GAP); while (Math.abs(g2 - g1) < 3 * GAP);
+      case 'A06': { const n = cnt(20, m), ox = p.x + d * 30; let g1 = rnd(C.TOP, C.BOT - 4 * GAP), g2 = rnd(g1 + 3 * GAP, C.BOT - GAP); if (Math.random() < 0.5) [g1, g2] = [g2, g1]; // 간격 >= 3*GAP 보장(재추첨 루프는 가운데 값에서 무한 반복)
         const shift = y => g2 > g1 ? (y >= g1 + GAP && y < g2 + GAP ? -GAP : 0) : (y >= g2 && y < g1 ? GAP : 0);
         for (let i = n - 1; i >= 0; i--) {
           const y = C.TOP + (i + 0.5) * Span / n; if (y >= g1 && y < g1 + GAP) continue;
