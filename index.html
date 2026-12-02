@@ -74,6 +74,7 @@ function frame(now) {
   else if (s.over) { if (pressed.has('Enter')) { menu = true; } }
   else if (pressed.has('Escape')) paused = !paused;
   else if (paused && pressed.has('Enter')) paused = false;
+  else if (paused && pressed.has('KeyR')) { paused = false; menu = true; }
   else if (!menu && !paused) Sim.step(s, dt, readInp(KEYS.p1), vsAI ? Sim.aiInput(s, s.p2, ai) : readInp(KEYS.p2));
   for (const e of s.ev) SFX[e]?.();
   s.ev.length = 0;
@@ -139,7 +140,7 @@ function draw() {
 
   const dim = (a, t, sub) => { box(0, 0, C.W, C.H, `rgba(0,0,0,${a})`); txt(t, 640, 300, 36, '#fff', 'center'); sub.forEach((l, i) => txt(l, 640, 360 + i * 40, i ? 22 : 24, '#fff', 'center')); };
   if (s.over) { box(0, 280, C.W, 140, 'rgba(0,0,0,.6)'); txt(s.result === 'draw' ? '무승부' : s.result.toUpperCase() + ' 승리', 640, 340, 36, '#fff', 'center'); txt('Enter: 다시 시작 (모드 선택)', 640, 385, 18, '#fff', 'center'); }
-  if (paused) dim(0.7, '일시정지', ['Enter: 이어하기']);
+  if (paused) dim(0.7, '일시정지', ['Enter: 이어하기', 'R: 모드 선택(다시 시작)']);
   if (menu) dim(0.8, '모드 선택', ['1: AI 대전 (P2=AI)', '2: 로컬 2인']);
 }
 
