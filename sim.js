@@ -193,7 +193,7 @@
       case 'S09': { const ab = islandX(p.id); for (const x of s.pool) if (x.active && x.owner !== p.id && x.x >= ab[0] && x.x <= ab[1]) release(s, x); break; }
       case 'S10': f.freeze = Math.max(f.freeze, 1.5); break;
       case 'S11': pl.copy = true; break;
-      case 'S13': pl.ref = C.REF_T; break; // 재사용 시 지속시간 갱신(중첩 불가)
+      case 'S13': pl.ref = C.REF_T; break;
       case 'S12': pl.inv = Math.max(pl.inv, C.INV_CARD); break;
     }
   }
