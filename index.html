@@ -122,6 +122,8 @@ function draw() {
   // 상단 HUD
   txt(`${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}   탄 ${s.active}/${C.MAX_BULLETS}${Sim.mult(s.el) > 1 ? '   +' + Math.round((Sim.mult(s.el) - 1) * 100) + '%' : ''}`, 640, 30, 22, '#fff', 'center');
   txt('F2: ' + (vsAI ? 'AI 대전 (P2=AI)' : '로컬 2인') + '   Esc: 일시정지   카드: 슬롯 키 한 번=선택, 한 번 더=발동', 640, 58, 13, '#888', 'center');
+  txt('이동: 방향키 (↑←↓→)', 20, 54, 13, '#aaa', 'left');
+  txt('이동: ' + (vsAI ? 'AI' : 'WASD'), 1260, 54, 13, '#aaa', 'right');
   for (const [p, x, al] of [[s.p1, 20, 'left'], [s.p2, 1260, 'right']])
     txt(`${p.id.toUpperCase()}  ${'♥'.repeat(p.lives)}${'♡'.repeat(C.LIVES - p.lives)}  함정 ${'●'.repeat(p.traps.length)}${'○'.repeat(C.TRAPS - p.traps.length)}${p.freeze > 0 ? ' 빙결' : ''}`, x, 30, 22, '#fff', al);
   for (const p of [s.p1, s.p2]) {
