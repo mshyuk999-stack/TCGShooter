@@ -201,8 +201,8 @@
   function trap(id, s, o, a) {
     switch (id) {
       case 'T01': a.mana = Math.max(0, a.mana - 3); break;
-      case 'T02': { const d = a.id === 'p1' ? -1 : 1, ab = islandX(a.id);
-        for (let i = 0; i < 5; i++) { const b = add(s, C.W / 2, a.y + (i - 2) * 30, d * 260, 0, o.id); if (b) { b.cutD = d; b.cutX = d < 0 ? ab[1] + 40 : ab[0] - 40; } } break; } // 공격자 섬 경계 40px 앞에서 소멸
+      case 'T02': { const d = a.id === 'p1' ? -1 : 1;
+        for (let i = 0; i < 5; i++) add(s, C.W / 2, a.y + (i - 2) * 30, d * 260, 0, o.id); break; }
       case 'T03': a.freeze = Math.max(a.freeze, 1); break;
       case 'T04': if (a.hand.length > 0) { const i = Math.floor(Math.random() * a.hand.length); a.grave.push(a.hand[i]); a.hand.splice(i, 1); } break;
       case 'T07': for (let i = 0; i < 12; i++) { const t = i / 12 * 2 * PI; add(s, o.x, o.y, Math.cos(t) * 220, Math.sin(t) * 220, o.id); } break;
