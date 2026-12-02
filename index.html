@@ -32,22 +32,37 @@
   <div class="grid" id="d_grid"></div>
 </div>
 <style>
-  #net { display:none; position:fixed; inset:0; background:#080a12f2; color:#fff; font:15px 'Malgun Gothic',sans-serif; flex-direction:column; align-items:center; justify-content:center; gap:16px }
-  #net .row { display:flex; gap:8px; align-items:center }
+  #net { display:none; position:fixed; inset:0; z-index:20; background:#080a12; color:#fff; font:15px 'Malgun Gothic',sans-serif; flex-direction:column; align-items:center; justify-content:center; gap:14px; overflow:auto; padding:16px; box-sizing:border-box }
+  #net .box { width:min(560px,100%); background:#10131d; border:1px solid #2c3347; border-radius:8px; padding:14px 16px; box-sizing:border-box }
+  #net .box h3 { margin:0 0 8px; font-size:16px; color:#cfe }
+  #net .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+  #net .sub { font-size:13px; color:#99a; line-height:1.5; margin:0 0 8px }
   #net input { background:#14161e; color:#fff; border:1px solid #556; border-radius:4px; padding:7px 10px; font:inherit }
-  #net button { background:#222a3c; color:#fff; border:1px solid #556; border-radius:4px; padding:7px 14px; cursor:pointer; font:inherit }
-  #net button:disabled { opacity:.35; cursor:default } #n_msg { min-height:26px; color:#8cf; font-size:17px } #n_info { font-size:12px; color:#889 }
+  #net button { background:#222a3c; color:#fff; border:1px solid #556; border-radius:4px; padding:8px 14px; cursor:pointer; font:inherit }
+  #net button:hover:not(:disabled) { background:#2f3a55 }
+  #net button.big { padding:12px 18px; font-size:16px; background:#1f4a6b; border-color:#4a8fc0 }
+  #net button:disabled { opacity:.35; cursor:default }
+  #net .state { font-size:13px; padding:3px 10px; border-radius:12px; background:#3a2020; color:#ffb0b0 } #net .state.ok { background:#1d3a28; color:#a8f0c0 }
+  #n_msg { min-height:26px; color:#8cf; font-size:17px; text-align:center } #n_info { font-size:12px; color:#889 }
+  #n_code { text-transform:uppercase; text-align:center; width:90px; font-size:18px; letter-spacing:3px }
 </style>
 <div id="net">
   <b style="font-size:24px">온라인 대전</b>
-  <div class="row">서버 <input id="n_url" size="30" spellcheck="false"><button id="n_conn">연결</button></div>
-  <div class="row"><button id="n_quick">빠른 매칭</button><span style="color:#667">|</span><button id="n_host">방 만들기</button>
-    <input id="n_code" size="5" maxlength="4" placeholder="코드" style="text-transform:uppercase;text-align:center"><button id="n_join">참가</button></div>
+  <div class="box">
+    <h3>⚡ 랜덤 매칭 <span id="n_state" class="state">준비 중…</span></h3>
+    <p class="sub">같은 시간에 매칭을 누른 아무나와 자동으로 연결됩니다. 상대가 올 때까지 이 화면에서 기다리세요.<br>혼자 테스트하려면 브라우저 탭을 하나 더 열어 똑같이 매칭을 누르면 됩니다.</p>
+    <div class="row"><button id="n_quick" class="big">⚡ 랜덤 매칭 시작</button></div>
+  </div>
+  <div class="box">
+    <h3>🏠 친구와 하기 (방 코드)</h3>
+    <p class="sub">한 사람이 <b>방 만들기</b>를 눌러 4글자 코드를 받아 친구에게 알려줍니다. 친구는 아래 칸에 코드를 입력하고 <b>참가</b>를 누르세요.</p>
+    <div class="row"><button id="n_host" class="big">🏠 방 만들기</button><span style="color:#778">또는</span>
+      <input id="n_code" size="5" maxlength="4" placeholder="코드"><button id="n_join" class="big">참가</button></div>
+  </div>
   <div id="n_msg"></div>
-  <div class="row"><button id="n_cancel">매칭 취소</button><button id="n_back">← 나가기 (Esc)</button></div>
-  <div id="n_info"></div>
-</div>
-<script src="cards.js"></script>
+  <div class="row"><button id="n_conn" style="display:none">다시 시도</button><button id="n_cancel">매칭 취소</button><button id="n_back">← 나가기 (Esc)</button></div>
+  <div id="n_info">인터넷 연결이 필요합니다. 처음 접속할 때 매칭용 라이브러리를 불러옵니다.</div>
+</div><script src="cards.js"></script>
 <script src="sim.js"></script>
 <script src="net.js"></script>
 <script>
@@ -78,7 +93,7 @@ const SFX = { atk: () => beep(520, 180, 0.12), skill: () => beep(400, 800, 0.15,
 const held = new Set(), pressed = new Set(), actQ = []; // actQ: 온라인용 슬롯/재구성 키 입력 큐(틱이 소비할 때까지 보관)
 const norm = c => c.replace('Numpad', 'Digit');
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') { if (e.code === 'Escape') e.target.blur(); return; } // 서버 주소·방 코드 입력 중엔 게임 키로 처리하지 않음
+  if (e.target.tagName === 'INPUT') { if (e.code === 'Escape') e.target.blur(); return; } // 방 코드 입력 중엔 게임 키로 처리하지 않음
   const c = norm(e.code);
   initAudio();
   if (!e.repeat && actQ.length < 16 && (c === KEYS.p1.redraw || KEYS.p1.slots.includes(c))) actQ.push(c);
@@ -144,45 +159,45 @@ dk.addEventListener('click', e => {
 const COL = { p1: ['#ff6b6b', '#ffd2a8'], p2: ['#6bd6ff', '#c4f4ff'] };
 const KIND = { atk: '#6b2929', skill: '#294a6b', trap: '#4a296b' };
 
-// ── 온라인 대전: 매칭 서버(server/) 접속 + 결정적 락스텝(net.js). 두 PC가 같은 시드·같은 입력으로 각자 Sim을 돌린다 ──
+// ── 온라인 대전: PeerJS 공개 중계로 상대를 찾고 PC끼리 WebRTC 직접 통신(net.js Client) + 결정적 락스텝. 두 PC가 같은 시드·같은 입력으로 각자 Sim을 돌린다 ──
 // net = { cl, conn, phase:'lobby'|'wait'|'deck'|'play', mine, theirs, side, seed, ls, ask, end, warn, rtts }
 let net = null;
 const setMsg = t => { $('n_msg').textContent = t; };
-const savedUrl = () => { try { const u = localStorage.getItem('tcg_server'); if (u) return u; } catch { } return location.protocol.startsWith('http') ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host : 'ws://localhost:8080'; };
 function refreshNet() {
   const on = net && net.conn, idle = on && net.phase === 'lobby';
   for (const id of ['n_quick', 'n_host', 'n_join']) $(id).disabled = !idle;
-  $('n_cancel').disabled = !(on && net.phase === 'wait'); $('n_conn').disabled = !!(on || (net && net.connecting));
+  $('n_cancel').disabled = !(on && net.phase === 'wait');
+  const st = $('n_state'); st.className = 'state' + (on ? ' ok' : ''); st.textContent = on ? '준비 완료 ✔' : (net && net.connecting ? '준비 중…' : '준비 안 됨');
+  $('n_conn').style.display = (!on && net && !net.connecting) ? '' : 'none';
 }
 function openLobby() {
   building = false; dk.style.display = 'none'; $('net').style.display = 'flex';
   net = { phase: 'lobby', mine: decks.p1.slice(), conn: false, rtts: [] };
-  $('n_url').value = savedUrl(); $('n_info').textContent = ''; refreshNet(); netConnect();
+  refreshNet(); netConnect();
 }
 function netConnect() {
-  const url = $('n_url').value.trim(); try { localStorage.setItem('tcg_server', url); } catch { }
   if (net.cl) net.cl.close();
-  setMsg('연결 중…'); net.connecting = true; refreshNet();
+  setMsg('매칭 준비 중…'); net.connecting = true; refreshNet();
   try {
-    net.cl = new Net.Client(url, {
-      open() { net.conn = true; net.connecting = false; setMsg('연결됨 — 매칭 방식을 고르세요'); refreshNet(); },
+    net.cl = new Net.Client(null, {
+      open() { net.conn = true; net.connecting = false; setMsg('준비 완료! 랜덤 매칭 또는 방 만들기를 고르세요'); refreshNet(); },
       msg: onNetMsg, pong: cl => onPong(cl),
-      error() { if (!net.conn) { net.connecting = false; setMsg('서버에 연결할 수 없습니다 (주소·서버 실행 여부 확인)'); refreshNet(); } },
+      error() { if (!net.conn) { net.connecting = false; setMsg('매칭 라이브러리를 불러오지 못했습니다 — 인터넷 연결을 확인하고 [다시 시도]를 누르세요'); refreshNet(); } },
       close() { if (!net) return; const was = net.conn; net.conn = false; net.connecting = false;
-        if (net.phase === 'play') { if (!s.over) endNet('서버 연결이 끊겼습니다'); }
-        else { net.phase = 'lobby'; if (was) setMsg('서버 연결이 끊겼습니다'); } refreshNet(); },
+        if (net.phase === 'play') { if (!s.over) endNet('연결이 끊겼습니다'); }
+        else { net.phase = 'lobby'; if (was) setMsg('연결이 끊겼습니다'); } refreshNet(); },
     });
-  } catch { net.connecting = false; setMsg('주소가 올바르지 않습니다 (예: ws://192.168.0.5:8080)'); refreshNet(); }
+  } catch { net.connecting = false; setMsg('매칭을 시작하지 못했습니다'); refreshNet(); }
 }
 function onPong(cl) {
   net.rtts.push(cl.rtt); if (net.rtts.length > 3) net.rtts.shift();
   if (net.ls) net.ls.delay = Math.max(4, Math.min(18, Math.ceil(Math.max(...net.rtts) / (Net.STEP * 1000)) + 2)); // 지연이 크면 입력 버퍼(틱)를 늘림
-  $('n_info').textContent = `접속자 ${cl.online}명 · 서버 핑 ${Math.round(cl.rtt)}ms`;
+  $('n_info').textContent = `상대와의 연결 지연 ${Math.round(cl.rtt)}ms`;
 }
 const validDeck = d => Array.isArray(d) && d.length === DECK_SIZE && new Set(d).size === d.length && d.every(id => typeof id === 'string' && Sim.Cards[id]);
 function onNetMsg(m) {
-  if (m.t === 'room') { net.phase = 'wait'; setMsg(`방 코드 [ ${m.code} ] — 상대가 이 코드를 입력하면 시작합니다`); refreshNet(); }
-  else if (m.t === 'err') setMsg(m.msg);
+  if (m.t === 'room') { net.phase = 'wait'; setMsg(`방이 만들어졌어요! 방 코드 [ ${m.code} ] — 친구에게 이 코드를 알려주고, 친구가 "코드" 칸에 입력해 참가하면 자동으로 시작합니다`); refreshNet(); }
+  else if (m.t === 'err') { if (net.phase === 'wait') net.phase = 'lobby'; setMsg(m.msg); refreshNet(); }
   else if (m.t === 'match') { net.side = m.side; net.seed = m.seed; net.phase = 'deck'; net.theirs = null; setMsg(`매칭 성공! 상대(${m.side === 'p1' ? 'P2' : 'P1'}) 덱 확인 중…`); refreshNet(); net.cl.send({ t: 'deck', deck: net.mine }); }
   else if (m.t === 'deck') { if (!validDeck(m.deck)) { net.cl.send({ t: 'leave' }); net.phase = 'lobby'; setMsg('상대 덱이 올바르지 않아 취소했습니다'); refreshNet(); } else { net.theirs = m.deck; startOnline(); } }
   else if (m.t === 'in' || m.t === 'h') { if (net.ls) net.ls.recv(m); }
@@ -218,7 +233,7 @@ function netFrame(rawDt) {
 $('net').addEventListener('click', e => {
   const id = e.target.id; if (!net) return;
   if (id === 'n_conn') netConnect();
-  else if (id === 'n_quick') { net.cl.send({ t: 'quick' }); net.phase = 'wait'; setMsg('상대를 찾는 중… (다른 사람이 빠른 매칭을 누르면 시작)'); refreshNet(); }
+  else if (id === 'n_quick') { net.cl.send({ t: 'quick' }); net.phase = 'wait'; setMsg('상대를 찾는 중… 다른 사람이 빠른 매칭을 누르면 자동으로 시작합니다 (혼자 테스트는 창을 하나 더 열어 빠른 매칭)'); refreshNet(); }
   else if (id === 'n_host') net.cl.send({ t: 'host' });
   else if (id === 'n_join') net.cl.send({ t: 'join', code: $('n_code').value });
   else if (id === 'n_cancel') { net.cl.send({ t: 'cancel' }); net.phase = 'lobby'; setMsg('취소했습니다'); refreshNet(); }
@@ -359,11 +374,11 @@ function draw() {
 
   // 상단 HUD (스타2 "팀 남은 목숨" 패널 느낌)
   panel(450, 8, 380, 42, '#4aa8ff'); panel(10, 8, 330, 42, COL.p1[0]); panel(940, 8, 330, 42, COL.p2[0]);
-  txt(`${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}   탄 ${s.active}/${C.MAX_BULLETS}${Sim.mult(s.el) > 1 ? '   +' + Math.round((Sim.mult(s.el) - 1) * 100) + '%' : ''}`, 640, 30, 22, '#fff', 'center');
+  txt(`${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}`, 640, 30, 22, '#fff', 'center');
   if (net) txt('온라인 대전   Esc: 나가기   카드: 슬롯 키(1~7) 한 번=선택, 한 번 더=발동   재구성: 8', 640, 58, 13, '#888', 'center'); else
   txt('F2: ' + (vsAI ? 'AI 대전 · ' + Sim.LEVELS[lv].name : '로컬 2인') + '   Esc: 일시정지   카드: 슬롯 키 한 번=선택, 한 번 더=발동', 640, 58, 13, '#888', 'center');
-  txt(net ? (net.side === 'p1' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: 방향키 (↑←↓→)', 20, 54, 13, '#aaa', 'left');
-  txt(net ? (net.side === 'p2' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: ' + (vsAI ? 'AI' : 'WASD'), 1260, 54, 13, '#aaa', 'right');
+  txt(net ? (net.side === 'p1' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: 방향키 (↑←↓→)', 20, 59, 13, '#aaa', 'left');
+  txt(net ? (net.side === 'p2' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: ' + (vsAI ? 'AI' : 'WASD'), 1260, 59, 13, '#aaa', 'right');
   for (const [p, x, al] of [[s.p1, 20, 'left'], [s.p2, 1260, 'right']])
     txt(`${p.id.toUpperCase()}  ${'♥'.repeat(p.lives)}${'♡'.repeat(C.LIVES - p.lives)}  함정 ${'●'.repeat(p.traps.length)}${'○'.repeat(C.TRAPS - p.traps.length)}${p.freeze > 0 ? ' 빙결' : ''}`, x, 30, 22, '#fff', al);
   for (const p of [s.p1, s.p2]) {
@@ -376,7 +391,7 @@ function draw() {
   // 하단 HUD: 마나·핸드
   const hg = g.createLinearGradient(0, 566, 0, C.H); hg.addColorStop(0, '#2a3350'); hg.addColorStop(.06, '#151b2e'); hg.addColorStop(1, '#080a12');
   g.fillStyle = hg; g.fillRect(0, 566, C.W, 154); box(0, 566, C.W, 2, '#4aa8ff'); box(0, 568, C.W, 1, 'rgba(255,255,255,.25)');
-  hand(s.p1, KEYS.p1, 14, net && net.side !== 'p1'); hand(s.p2, net ? KEYS.p1 : KEYS.p2, C.W - 14 - (C.HAND * 88 - 4), net && net.side !== 'p2'); // 온라인: 내 키는 항상 P1 키맵, 상대 손패는 가림
+  hand(s.p1, KEYS.p1, 14, net && net.side !== 'p1'); hand(s.p2, net ? KEYS.p1 : KEYS.p2, C.W - 14 - (SLOTS * 88 - 4), net && net.side !== 'p2'); // 온라인: 내 키는 항상 P1 키맵, 상대 손패는 가림
 
   const dim = (a, t, sub) => { box(0, 0, C.W, C.H, `rgba(0,0,0,${a})`); txt(t, 640, 300, 36, '#fff', 'center'); sub.forEach((l, i) => txt(l, 640, 360 + i * 40, i ? 22 : 24, '#fff', 'center')); };
   if (s.over) { box(0, 280, C.W, 140, 'rgba(0,0,0,.6)'); txt(net ? (net.end || (s.result === 'draw' ? '무승부' : s.result === net.side ? '승리!' : '패배')) : s.result === 'draw' ? '무승부' : s.result.toUpperCase() + ' 승리', 640, 340, 36, '#fff', 'center'); txt(net ? 'Enter: 나가기 (모드 선택)' : 'Enter: 다시 시작 (모드 선택)', 640, 385, 18, '#fff', 'center'); }
@@ -405,13 +420,21 @@ function icon(id, cx, cy, px) {
   for (let r = 0; r < 8; r++) { const b = parseInt(h.substr(r * 2, 2), 16); for (let c = 0; c < 8; c++) if (b & (128 >> c)) box(cx + (c - 4) * px, cy + (r - 4) * px, px, px, 'rgba(255,255,255,.16)'); }
 }
 
+const SLOTS = C.HAND + 1; // 핸드 6칸 + 다음 카드 칸
 function hand(p, k, x0, hidden) { // hidden: 온라인 상대 손패(장수만 보이고 내용·덱 정보는 가림)
-  const Wc = 84, G = 4, Y = 602, H = 72, full = C.HAND * (Wc + G) - G;
+  const Wc = 84, G = 4, Y = 602, H = 72, full = SLOTS * (Wc + G) - G;
   box(x0, 572, full, 26, '#1a1d2e'); const mg = g.createLinearGradient(0, 572, 0, 598); mg.addColorStop(0, '#6fd0ff'); mg.addColorStop(1, '#2468b8');
   g.fillStyle = mg; g.fillRect(x0, 572, full * p.mana / C.MANA_MAX, 26);
   for (let i = 1; i < C.MANA_MAX; i++) box(x0 + full * i / C.MANA_MAX, 572, 1, 26, 'rgba(0,0,0,.45)'); // 마나 1칸 눈금
   txt(hidden ? `마나 ${p.mana.toFixed(1)}/${C.MANA_MAX}  손패 ${p.hand.length}장` : `마나 ${p.mana.toFixed(1)}/${C.MANA_MAX}  덱 ${p.deck.length} 무덤 ${p.grave.length}${p.pend > 0 ? ' 드로보류 ' + p.pend : ''}  재구성(${label(k.redraw)}) ${Sim.redrawCost(p)}`, x0 + 6, 585, 14, '#fff');
   const sel = hidden ? -1 : Math.min(p.sel, p.hand.length - 1);
+  { // 7번째 칸 = 다음에 뽑을 카드 미리보기 (온라인 상대 손패는 가림)
+    const x = x0 + C.HAND * (Wc + G), nid = p.deck.length ? p.deck[p.deck.length - 1] : null, c = !hidden && nid ? Sim.Cards[nid] : null;
+    box(x, Y, Wc, H, '#161a28'); box(x, Y, Wc, 2, '#445'); box(x, Y + H - 2, Wc, 2, '#445'); box(x, Y, 2, H, '#445'); box(x + Wc - 2, Y, 2, H, '#445');
+    if (c) { box(x + 2, Y + 2, Wc - 4, H - 4, KIND[c.kind]); icon(c.id, x + Wc / 2, Y + H / 2, 8); txt(c.name + (c.exhaust ? '※' : ''), x + Wc / 2, Y + 48, 16, '#fff', 'center'); txt(String(c.cost), x + 6, Y + 14, 15, '#6bd6ff'); }
+    else txt(hidden ? '?' : nid ? '' : '덱 없음', x + Wc / 2, Y + H / 2 + 6, hidden ? 28 : 14, '#667', 'center');
+    txt('다음', x + Wc - 4, Y + 12, 11, '#aaa', 'right');
+  }
   for (let i = 0; i < C.HAND; i++) {
     const x = x0 + i * (Wc + G), back = hidden && i < p.hand.length, c = !hidden && i < p.hand.length ? Sim.Cards[p.hand[i]] : null, dim = c && p.mana < c.cost;
     box(x, Y, Wc, H, back ? '#2b3046' : !c ? '#222' : dim ? '#383838' : KIND[c.kind]);

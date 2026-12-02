@@ -1,5 +1,5 @@
 // 온라인 대전 네트워크(웹판). 브라우저: <script src="net.js"> → 전역 Net. Node: require('./net.js') (테스트용, Client 제외).
-// 방식: 결정적 락스텝. 서버는 매칭·중계만 하고 게임은 두 PC가 같은 시드/같은 입력으로 각자 시뮬레이션한다(sim.js의 opts.seed).
+// 방식: 결정적 락스텝. 매칭만 PeerJS 공개 중계가 하고(이후 PC끼리 직접 통신) 게임은 두 PC가 같은 시드/같은 입력으로 각자 시뮬레이션한다(sim.js의 opts.seed).
 //  - 고정 60Hz 틱. 틱 t의 입력(양쪽)이 모두 모여야 t를 실행. 내 입력은 (현재 틱 + delay)번 틱 것으로 미리 보낸다(입력 지연 = 지연 흡수 버퍼).
 //  - 가끔 상태 해시를 교환해 동기 어긋남(desync)을 감지한다.
 (function (root) {
@@ -54,20 +54,107 @@
     return h >>> 0;
   }
 
-  // 서버 접속(브라우저 전용). 서버 → 클라: wait/room/match/peer_left/err/pong, 상대가 보낸 메시지는 그대로 전달됨
-  class Client {
-    constructor(url, h) {
-      this.h = h; this.rtt = 0; this.ws = new WebSocket(url);
-      this.ws.onopen = () => { h.open && h.open(); this.ping(); this.timer = setInterval(() => this.ping(), 2000); };
-      this.ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.t === 'pong') { this.rtt = performance.now() - m.ts; this.online = m.n; h.pong && h.pong(this); } else h.msg(m); };
-      this.ws.onclose = () => { clearInterval(this.timer); h.close && h.close(); };
-      this.ws.onerror = () => h.error && h.error();
-    }
-    ping() { this.send({ t: 'ping', ts: performance.now() }); }
-    send(o) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
-    close() { clearInterval(this.timer); try { this.ws.close(); } catch { } }
+  // 매칭·연결(브라우저 전용): 우리 서버 없이 PeerJS 공개 중계(0.peerjs.com)로 상대를 찾고, 이후엔 PC끼리 WebRTC로 직접 통신한다.
+  //  - 빠른 매칭: 약속된 대기 자리 ID(m1-q0, q1, …)를 차례로 선점 시도 → 비어 있으면 내가 "대기자", 이미 있으면 그 사람에게 접속(=매칭)
+  //  - 방 만들기/참가: 방 코드를 ID(m1-r코드)로 등록해 두고 상대가 그 ID로 접속
+  //  - 대기자가 시드·진영을 정해 match 메시지를 보낸다. 이후 deck/in/h 메시지는 그대로 상대에게 전달(Lockstep과 동일 형식)
+  // 인터페이스: send({t:'quick'|'host'|'join'|'cancel'|'leave'|그 외=상대에게 전달}), 콜백 open/msg/pong/error/close, rtt
+  const PREFIX = 'tcgshoot-m1-', SLOTS = 8, CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const PEER_URLS = ['https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js', 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'];
+  function loadPeer(cb, i = 0) { // PeerJS 라이브러리를 필요할 때 불러옴(실패하면 다음 주소, 모두 실패하면 cb(false))
+    if (typeof Peer !== 'undefined') return cb(true);
+    if (i >= PEER_URLS.length) return cb(false);
+    const sc = document.createElement('script'); sc.src = PEER_URLS[i]; sc.onload = () => cb(typeof Peer !== 'undefined'); sc.onerror = () => { sc.remove(); loadPeer(cb, i + 1); };
+    document.head.appendChild(sc);
   }
-
+  class Client {
+    constructor(_unused, h) {
+      this.h = h; this.rtt = 0; this.peers = []; this.conn = null; this.gen = 0; this.waiting = false; this.matched = false; this.alive = true;
+      loadPeer(ok => { if (!this.alive) return; if (ok) h.open && h.open(); else h.error && h.error(); });
+    }
+    send(o) {
+      if (o.t === 'quick') this.quick(); else if (o.t === 'host') this.host(); else if (o.t === 'join') this.join(o.code);
+      else if (o.t === 'cancel') this.reset(); else if (o.t === 'leave') this.reset(); else if (o.t === 'ping') return;
+      else if (this.conn && this.conn.open) this.conn.send(o);
+    }
+    close() { this.alive = false; this.reset(); }
+    reset() { // 대기·연결 모두 정리(상대는 연결이 끊긴 걸 보게 됨)
+      this.gen++; this.waiting = false; this.matched = false; clearInterval(this.timer); this.conn = null;
+      for (const p of this.peers) { try { p.destroy(); } catch { } } this.peers = [];
+    }
+    mk(id) { const p = id ? new Peer(id, { debug: 0 }) : new Peer({ debug: 0 }); this.peers.push(p); return p; }
+    fatal(e) { return !!e && ['network', 'server-error', 'socket-error', 'socket-closed', 'browser-incompatible', 'ssl-unavailable', 'invalid-key'].includes(e.type); }
+    netErr(gen) { if (gen !== this.gen || this.matched) return; this.reset(); this.h.msg({ t: 'err', msg: '매칭 중계 서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 보세요' }); }
+    attach(conn, gen) { // 상대와 데이터 연결이 열림
+      this.conn = conn; this.matched = true; this.waiting = false;
+      conn.on('data', d => { if (!d || typeof d.t !== 'string') return;
+        if (d.t === 'p') conn.send({ t: 'q', ts: d.ts }); else if (d.t === 'q') { this.rtt = performance.now() - d.ts; this.h.pong && this.h.pong(this); } else this.h.msg(d); });
+      conn.on('close', () => { console.warn('[net] 상대 연결 close', 'matched=' + this.matched); if (this.conn === conn && gen === this.gen) { this.conn = null; this.matched = false; clearInterval(this.timer); this.h.msg({ t: 'peer_left' }); } });
+      this.timer = setInterval(() => { if (conn.open) conn.send({ t: 'p', ts: performance.now() }); }, 2000);
+    }
+    incoming(peer, gen) { // 대기자 쪽: 첫 접속만 받아 매칭 확정
+      peer.on('connection', c => {
+        if (gen !== this.gen || !this.waiting || this.conn) { c.on('open', () => c.close()); return; }
+        this.waiting = false;
+        c.on('open', () => {
+          if (this.conn !== c) this.attach(c, gen);
+        });
+        c.on('data', d => { // 게스트가 hello를 보내면 매칭 확정(시드·진영 결정)
+          if (!d || d.t !== 'hello' || c._m) return; c._m = true;
+          if (this.conn !== c) this.attach(c, gen);
+          const first = Math.random() < 0.5, seed = Math.floor(Math.random() * 0x100000000);
+          c.send({ t: 'match', side: first ? 'p2' : 'p1', seed }); this.h.msg({ t: 'match', side: first ? 'p1' : 'p2', seed });
+        });
+      });
+    }
+    quick() { this.reset(); this.waiting = true; this.slot(0, this.gen); }
+    slot(n, gen) {
+      if (gen !== this.gen) return;
+      if (n >= SLOTS) { setTimeout(() => this.slot(0, gen), 1500); return; } // 자리가 모두 찼으면 잠시 뒤 처음부터 다시
+      const id = PREFIX + 'q' + n, p = this.mk(id);
+      p.on('open', () => { if (gen === this.gen) this.incoming(p, gen); });  // 내가 n번 자리의 대기자
+      p.on('error', e => {
+        if (e.type !== 'unavailable-id') { console.warn('[net] slot error', e.type); return this.fatal(e) ? this.netErr(gen) : undefined; }
+        try { p.destroy(); } catch { } this.guest(id, n, gen); // 이미 대기자가 있음 → 그 사람에게 접속
+      });
+    }
+    guest(id, n, gen) {
+      if (gen !== this.gen) return;
+      const g = this.mk(); let done = false;
+      const next = same => { if (done) return; done = true; clearTimeout(tm); try { g.destroy(); } catch { } this.slot(same ? n : n + 1, gen); };
+      const tm = setTimeout(() => next(false), 12000);
+      g.on('error', e => { if (e.type === 'peer-unavailable') next(true); else if (!done && this.fatal(e)) { done = true; clearTimeout(tm); this.netErr(gen); } else console.warn('[net] guest error', e.type); }); // 대기자가 방금 사라짐 → 같은 자리 재시도
+      g.on('open', () => {
+        if (gen !== this.gen) return;
+        const c = g.connect(id, { reliable: true });
+        c.on('open', () => { if (done || gen !== this.gen) return c.close(); done = true; clearTimeout(tm); this.attach(c, gen); c.send({ t: 'hello' }); });
+        c.on('close', () => { if (!this.conn) next(false); }); // 대기자가 다른 사람과 먼저 매칭됨 → 다음 자리
+      });
+    }
+    host() {
+      this.reset(); const gen = this.gen;
+      const tryCode = () => {
+        if (gen !== this.gen) return;
+        const code = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join(''), p = this.mk(PREFIX + 'r' + code);
+        p.on('open', () => { if (gen !== this.gen) return; this.waiting = true; this.incoming(p, gen); this.h.msg({ t: 'room', code }); });
+        p.on('error', e => { if (e.type === 'unavailable-id') { try { p.destroy(); } catch { } tryCode(); } else { console.warn('[net] host error', e.type); if (this.fatal(e)) this.netErr(gen); } });
+      };
+      tryCode();
+    }
+    join(code) {
+      this.reset(); const gen = this.gen; code = String(code || '').toUpperCase().trim();
+      if (code.length !== 4) return this.h.msg({ t: 'err', msg: '방 코드는 4글자입니다' });
+      const g = this.mk(); let done = false;
+      const fail = msg => { if (done || gen !== this.gen) return; done = true; clearTimeout(tm); this.reset(); this.h.msg({ t: 'err', msg }); };
+      const tm = setTimeout(() => fail('방에 연결하지 못했습니다 (코드를 확인하거나, 서로 네트워크가 직접 연결을 막고 있을 수 있어요)'), 10000);
+      g.on('error', e => { if (e.type === 'peer-unavailable') fail('해당 코드의 방이 없습니다'); else if (this.fatal(e)) fail('매칭 중계 서버에 연결하지 못했습니다. 인터넷 연결을 확인하세요'); else console.warn('[net] join error', e.type); });
+      g.on('open', () => {
+        if (gen !== this.gen) return;
+        const c = g.connect(PREFIX + 'r' + code, { reliable: true });
+        c.on('open', () => { if (done || gen !== this.gen) return c.close(); done = true; clearTimeout(tm); this.attach(c, gen); c.send({ t: 'hello' }); });
+      });
+    }
+  }
   const Net = { STEP, PRE, Lockstep, hashState, Client };
   if (typeof module !== 'undefined') module.exports = Net; else root.Net = Net;
 })(typeof window !== 'undefined' ? window : globalThis);

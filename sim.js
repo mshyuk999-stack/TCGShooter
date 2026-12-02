@@ -2,7 +2,7 @@
 // 브라우저: <script src="sim.js"> → 전역 Sim. Node: require('./sim.js').
 (function (root) {
   const C = { W: 1280, H: 720, TOP: 105, BOT: 525, ISLAND_W: 440, TIME: 180, INV: 2, PLAYER_R: 14, BULLET_R: 6, BIG_R: 18, MOVE: 260, DASH: 120, DASH_T: 0.3, INV_CARD: 4, REF_T: 70, REF_EVERY: 5,
-    LIVES: 3, MAX_BULLETS: 1000, MANA0: 3, MANA_MAX: 9, HAND: 7, START: 5, TRAPS: 3, RC: [2, 4, 6, 8, 9] };
+    LIVES: 3, MAX_BULLETS: 1000, MANA0: 3, MANA_MAX: 9, HAND: 6, START: 5, TRAPS: 3, RC: [2, 4, 6, 8, 9] };
   const Span = C.BOT - C.TOP, GAP = 70, PI = Math.PI;
   // 난수: 로컬은 Math.random. 온라인은 makeState(decks, seed)로 상태별 시드 PRNG(mulberry32)를 두고, makeState/step 진입 때 rand를 그 상태 것으로 맞춘다(두 PC가 같은 결과)
   let rand = Math.random;
@@ -288,6 +288,7 @@
       p.inv = Math.max(0, p.inv - dt);
       p.mana = Math.min(C.MANA_MAX, p.mana + rate * p.manaX * dt);
       if (p.ref > 0) { const u = Math.min(dt, p.ref); p.ref -= u; p.refAcc += u; for (; p.refAcc >= C.REF_EVERY; p.refAcc -= C.REF_EVERY) p.mana = Math.min(C.MANA_MAX, p.mana + 1); if (p.ref <= 0) p.refAcc = 0; }
+      if (inp.sel >= C.HAND) inp.sel = -1; // 7번째 칸은 '다음 카드' 표시용 — 선택·발동 불가
       const again = inp.sel >= 0 && inp.sel === p.sel;
       if (inp.sel >= 0) p.sel = inp.sel;
       p.fail = Math.max(0, p.fail - dt);
