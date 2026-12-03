@@ -127,8 +127,18 @@ const randDeck = () => IDS.slice().sort(() => Math.random() - 0.5).slice(0, DECK
 let netMode = false; // 덱 편성 후 온라인 매칭으로 이어가는 모드
 function openBuilder(ai_, onl) {
   vsAI = ai_; netMode = !!onl; building = true; kindF = 'all'; who = 'p1'; dk.style.display = 'flex';
-  decks.p1 = []; decks.p2 = []; // 편성 화면은 항상 빈 덱으로 시작(랜덤/직접 선택으로 채움)
+  const sv = loadLastDecks(); decks.p1 = sv.p1.slice(); decks.p2 = (vsAI || netMode) ? [] : sv.p2.slice(); // 직전에 쓴 덱으로 시작
   renderDeck();
+}
+// 직전 게임에서 고른 덱 기억(localStorage, 실패해도 무시). AI/온라인은 p1만, 로컬 2인은 p1·p2 각각
+function loadLastDecks() {
+  let o = {}; try { o = JSON.parse(localStorage.getItem('tcg_lastDecks')) || {}; } catch (e) {}
+  const ok = d => Array.isArray(d) && d.length <= DECK_SIZE && new Set(d).size === d.length && d.every(id => Sim.Cards[id]);
+  return { p1: ok(o.p1) ? o.p1 : [], p2: ok(o.p2) ? o.p2 : [] };
+}
+function saveLastDecks() {
+  const o = loadLastDecks(); o.p1 = decks.p1.slice(); if (!(vsAI || netMode)) o.p2 = decks.p2.slice();
+  try { localStorage.setItem('tcg_lastDecks', JSON.stringify(o)); } catch (e) {}
 }
 function renderDeck() {
   const solo = vsAI || netMode, d = decks[who], ok = decks.p1.length === DECK_SIZE && (solo || decks.p2.length === DECK_SIZE);
@@ -153,7 +163,7 @@ dk.addEventListener('click', e => {
   else if (t.id === 'd_rand') decks[who] = randDeck();
   else if (t.id === 'd_clr') decks[who] = [];
   else if (t.id === 'd_back') { building = false; dk.style.display = 'none'; return; }
-  else if (t.id === 'd_go' && !t.disabled) { if (netMode) openLobby(); else start(); return; }
+  else if (t.id === 'd_go' && !t.disabled) { saveLastDecks(); if (netMode) openLobby(); else start(); return; }
   const top = $('d_grid').scrollTop; renderDeck(); $('d_grid').scrollTop = top;
 });
 const COL = { p1: ['#ff6b6b', '#ffd2a8'], p2: ['#6bd6ff', '#c4f4ff'] };
