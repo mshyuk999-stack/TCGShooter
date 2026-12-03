@@ -539,7 +539,7 @@ function hand(p, k, x0, hidden) { // hidden: 온라인 상대 손패(장수만 �
   g.restore();
   box(bx + bw + 10, my - 9, 1, 18, 'rgba(255,255,255,.25)');
   const sx = bx + bw + 20, smax = x0 + full - sx - 2;
-  txt(hidden ? `손패 ${p.hand.length}장` : `덱 ${p.deck.length}  │  무덤 ${p.grave.length}${p.pend > 0 ? '  │  드로보류 ' + p.pend : ''}  │  재구성(${label(k.redraw)}) ${Sim.redrawCost(p)}`, sx, my, 14, '#dfe3ff', 'left', false, smax);
+  txt(hidden ? `손패 ${p.hand.length}장` : `덱 ${p.deck.length}  │  무덤 ${p.grave.length}${p.pend > 0 ? '  │  드로보류 ' + p.pend : ''}  │  재구성(${label(k.redraw)}) ${Sim.redrawCost(p)}코스트`, sx, my, 14, '#dfe3ff', 'left', false, smax);
   const sel = hidden ? -1 : Math.min(p.sel, p.hand.length - 1);
   const empty = (x, y, w, h) => { rr(g, x, y, w, h, 8); g.fillStyle = 'rgba(30,34,60,.7)'; g.fill(); g.strokeStyle = 'rgba(120,130,180,.35)'; g.lineWidth = 1.5; g.stroke(); };
   { // 7번째 칸 = 다음에 뽑을 카드 미리보기 (온라인 상대 손패는 가림)
