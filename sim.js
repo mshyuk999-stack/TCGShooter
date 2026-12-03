@@ -293,7 +293,7 @@
       if (inp.sel >= 0) p.sel = inp.sel;
       p.fail = Math.max(0, p.fail - dt);
       if (again && !playCard(s, p, Math.min(p.sel, p.hand.length - 1), inp)) { p.fail = 0.4; s.ev.push('fail'); }
-      if (inp.redraw) redraw(s, p);
+      redraw(s, p); // 덱이 비면 자동 재구성(마나 부족 시 충전되는 대로). inp.redraw(수동)도 같은 조건이라 항상 호출해도 동일
     }
     for (const b of s.pool) {
       if (!b.active) continue;
