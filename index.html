@@ -401,7 +401,9 @@ function topInfo(p, right) { // 상단 패널 내용: P1 ♥♥♥ | 함정 ○�
   items.push([1, x => box(x, 18, 1.5, 24, 'rgba(255,255,255,.35)')], [12]);
   g.font = '17px "Malgun Gothic", sans-serif'; const wt = g.measureText('함정').width;
   items.push([wt, x => txt('함정', x, 30, 17, '#e6e8ff')], [8]);
-  items.push([C.TRAPS * 20, x => { for (let i = 0; i < C.TRAPS; i++) { g.beginPath(); g.arc(x + 8 + i * 20, 30, 7, 0, 7); if (i < p.traps.length) { g.fillStyle = '#ffd84a'; g.fill(); } g.strokeStyle = '#e6e8ff'; g.lineWidth = 1.8; g.stroke(); } }]);
+  items.push([C.TRAPS * 20, x => { for (let i = 0; i < C.TRAPS; i++) { g.beginPath(); g.arc(x + 8 + i * 20, 30, 7, 0, 7); const on = i < p.traps.length; // 세트된 함정: 함정 카드색(보라) 발광
+    if (on) { g.save(); g.shadowColor = KSTY.trap.edge; g.shadowBlur = 10; g.fillStyle = KSTY.trap.edge; g.fill(); g.restore(); }
+    g.strokeStyle = on ? '#ead8ff' : '#e6e8ff'; g.lineWidth = 1.8; g.stroke(); } }]);
   if (p.freeze > 0) items.push([8], [44, x => txt('빙결', x, 30, 17, '#8fe6ff', 'left', true)]);
   const tot = items.reduce((a, [w]) => a + w, 0); let x = right ? C.W - 28 - tot : 28;
   for (const [w, f] of items) { if (f) f(x); x += w; }
@@ -542,7 +544,15 @@ function hand(p, k, x0, hidden) { // hidden: 온라인 상대 손패(장수만 �
   const empty = (x, y, w, h) => { rr(g, x, y, w, h, 8); g.fillStyle = 'rgba(30,34,60,.7)'; g.fill(); g.strokeStyle = 'rgba(120,130,180,.35)'; g.lineWidth = 1.5; g.stroke(); };
   { // 7번째 칸 = 다음에 뽑을 카드 미리보기 (온라인 상대 손패는 가림)
     const x = x0 + C.HAND * (Wc + G), nid = p.deck.length ? p.deck[p.deck.length - 1] : null, c = !hidden && nid ? Sim.Cards[nid] : null;
-    if (c) { g.globalAlpha = .85; drawCard(x, Y, Wc, H, c); g.globalAlpha = 1; }
+    if (c) { // 아직 쓸 수 없는 카드: 흑백 + 어둡게 + 자물쇠
+      g.save(); g.filter = 'grayscale(1) brightness(.75)'; drawCard(x, Y, Wc, H, c); g.restore();
+      rr(g, x, Y, Wc, H, 8); g.fillStyle = 'rgba(14,14,22,.55)'; g.fill(); g.strokeStyle = '#6a6e80'; g.lineWidth = 2; g.stroke();
+      const lx = x + Wc / 2, ly = Y + 30; // 자물쇠
+      g.beginPath(); g.arc(lx, ly - 4, 6.5, Math.PI, 0); g.strokeStyle = '#c8ccd8'; g.lineWidth = 3; g.stroke();
+      g.beginPath(); g.moveTo(lx - 6.5, ly - 4); g.lineTo(lx - 6.5, ly); g.moveTo(lx + 6.5, ly - 4); g.lineTo(lx + 6.5, ly); g.stroke();
+      rr(g, lx - 10, ly, 20, 15, 3); g.fillStyle = '#c8ccd8'; g.fill();
+      g.beginPath(); g.arc(lx, ly + 6, 2.5, 0, 7); g.fillStyle = '#3a3d4a'; g.fill(); g.fillRect(lx - 1, ly + 7, 2, 5);
+    }
     else { empty(x, Y, Wc, H); txt(hidden ? '?' : nid ? '' : '덱 없음', x + Wc / 2, Y + H / 2 + 4, hidden ? 28 : 13, '#7a80a8', 'center'); }
     rr(g, x + Wc - 30, Y + 3, 27, 14, 7); g.fillStyle = 'rgba(0,0,0,.6)'; g.fill(); txt('다음', x + Wc - 16.5, Y + 10, 10, '#e6e8ff', 'center', true);
   }
