@@ -458,8 +458,8 @@ function draw() {
   txt(`${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}`, 640, 30, 30, '#fff', 'center', true); g.restore();
   if (net) txt('온라인 대전   Esc: 나가기   카드: 슬롯 키(1~7) 한 번=선택, 한 번 더=발동   재구성: 8', 640, 62, 13, '#7d84b8', 'center'); else
   txt('F2: ' + (vsAI ? 'AI 대전 · ' + Sim.LEVELS[lv].name : '로컬 2인') + '   Esc: 일시정지   카드: 슬롯 키 한 번=선택, 한 번 더=발동', 640, 62, 13, '#7d84b8', 'center');
-  txt(net ? (net.side === 'p1' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: 방향키 (↑←↓→)', 20, 63, 13, '#c58ab0', 'left');
-  txt(net ? (net.side === 'p2' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: ' + (vsAI ? 'AI' : 'WASD'), 1260, 63, 13, '#86b8cc', 'right');
+  txt(net ? (net.side === 'p1' ? '이동: 방향키 (↑←↓→)  카드: 1~7 · 8 재구성' : '상대') : '이동: 방향키 (↑←↓→)  카드: 1~7 · 8 재구성', 20, 63, 13, '#c58ab0', 'left');
+  txt(net ? (net.side === 'p2' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: ' + (vsAI ? 'AI' : 'WASD  카드: V B N M , . / · E 재구성'), 1260, 63, 13, '#86b8cc', 'right');
   topInfo(s.p1, false); topInfo(s.p2, true);
   for (const p of [s.p1, s.p2]) {
     let x = p.id === 'p1' ? 20 : 1260 - 80;
