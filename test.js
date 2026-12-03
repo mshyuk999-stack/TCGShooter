@@ -20,3 +20,20 @@ for (let i = 0; i < 180 * 60 + 10 && !s.over; i++) {
 }
 assert(s.over && ['p1', 'p2', 'draw'].includes(s.result));
 console.log('web test 통과, 결과', s.result, '/ 생성 탄', s.spawned);
+
+// 2:2 팀전: 4인 상태에서 카드 40장 각각 발동해도 예외 없고, AI 4명이 3분 진행하면 팀 승패가 나온다(생명은 팀 단위로 탈락 처리)
+for (const id of ids) {
+  const q = Sim.makeState(null, { n: 4 });
+  Sim.playFree(q, q.p3, id, Sim.newInp());
+  for (let i = 0; i < 300; i++) Sim.step(q, 1 / 60, Sim.newInp(), Sim.newInp(), Sim.newInp(), Sim.newInp());
+  assert(q.active <= C.MAX_BULLETS, id + ' 4인 상한');
+}
+{
+  const q = Sim.makeState(null, { n: 4 }), as = q.players.map(() => Sim.newAi());
+  for (let i = 0; i < 180 * 60 + 10 && !q.over; i++) {
+    Sim.step(q, 1 / 60, ...q.players.map((p, k) => p.lives > 0 ? Sim.aiInput(q, p, as[k]) : Sim.newInp()));
+    for (const p of q.players) assert(p.mana >= 0 && p.mana <= C.MANA_MAX && p.hand.length <= C.HAND && p.traps.length <= C.TRAPS && p.lives >= 0);
+  }
+  assert(q.over && ['p1', 'p2', 'draw'].includes(q.result));
+  console.log('2:2 test 통과, 결과', q.result, '/ 생명', q.players.map(p => p.lives).join(','));
+}

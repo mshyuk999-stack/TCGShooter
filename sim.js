@@ -7,7 +7,7 @@
   // 난수: 로컬은 Math.random. 온라인은 makeState(decks, seed)로 상태별 시드 PRNG(mulberry32)를 두고, makeState/step 진입 때 rand를 그 상태 것으로 맞춘다(두 PC가 같은 결과)
   let rand = Math.random;
   const mulberry = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
-  const dirOf = p => p.dirV || (p.id === 'p1' ? 1 : -1);
+  const dirOf = p => p.dirV || (p.team === 'p1' ? 1 : -1); // team: 'p1'=왼쪽 섬 팀, 'p2'=오른쪽 섬 팀 (1:1에선 id와 같음, 2:2에선 p1·p2=왼쪽, p3·p4=오른쪽)
   const rnd = (a, b) => a + rand() * (b - a);
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const cnt = (n, m) => Math.max(1, Math.round(n * m));
@@ -41,7 +41,8 @@
   function init(csv) { Cards = parseCards(csv); Deck = Object.keys(Cards); Sim.Cards = Cards; Sim.Deck = Deck; }
 
   const islandX = id => id === 'p1' ? [0, C.ISLAND_W] : [C.W - C.ISLAND_W, C.W];
-  const foe = (s, p) => p.id === 'p1' ? s.p2 : s.p1;
+  const enemies = (s, p) => s.players.filter(q => q.team !== p.team && q.lives > 0);
+const foe = (s, p) => { const a = s.players[p.fi]; if (a.lives > 0) return a; return s.players.find(q => q.team !== p.team && q.lives > 0) || a; }; // 단일 대상 효과의 상대: 짝(맞은편) 우선, 탈락했으면 살아있는 다른 적
   const mult = el => 1 + 0.2 * Math.min(4, Math.max(0, Math.floor((el - 120) / 15)));
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } }
   const later = (s, d, f) => s.q.push({ at: s.el + d, f, cur: s.cur });
@@ -51,16 +52,18 @@
       zones: [], fxs: [], notes: [], pops: [], vfxs: [], smokes: [], ev: [], half: new Map(), cuts: new Map() };
     for (let i = 0; i < C.MAX_BULLETS; i++) s.pool.push({ i, active: false, x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, ttl: Infinity, home: 0, r: C.BULLET_R, age: 0, cutD: 0, cutX: 0, t0: 0, sl: 0, sm: 0, owner: '', upd: null });
     for (let i = C.MAX_BULLETS - 1; i >= 0; i--) s.free.push(i);
-    const mk = id => {
-      const a = islandX(id);
-      const p = { id, x: (a[0] + a[1]) / 2, y: (C.TOP + C.BOT) / 2, dirV: 0, lives: C.LIVES, pend: 0, rc: 0, sel: 0, inv: 0, mana: C.MANA0, freeze: 0, fail: 0, manaX: opts && opts.manaX && opts.manaX[id] || 1, boost: false, copy: false, ref: 0, refAcc: 0,
+    const four = opts && opts.n === 4;
+    const mk = (id, team, fi, yo) => {
+      const a = islandX(team);
+      const p = { id, team, fi, x: (a[0] + a[1]) / 2, y: (C.TOP + C.BOT) / 2 + yo, dirV: 0, lives: C.LIVES, pend: 0, rc: 0, sel: 0, inv: 0, mana: C.MANA0, freeze: 0, fail: 0, manaX: opts && opts.manaX && opts.manaX[id] || 1, boost: false, copy: false, ref: 0, refAcc: 0,
         deck: (decks && decks[id] || Deck).slice(), hand: [], grave: [], gone: [], traps: [], dash: { t: 0, vx: 0, vy: 0 } };
       shuffle(p.deck);
       for (let i = 0; i < C.START; i++) draw1(p);
       return p;
     };
     rand = s.rng;
-    s.p1 = mk('p1'); s.p2 = mk('p2');
+    if (four) { s.p1 = mk('p1', 'p1', 2, -90); s.p2 = mk('p2', 'p1', 3, 90); s.p3 = mk('p3', 'p2', 0, -90); s.p4 = mk('p4', 'p2', 1, 90); s.players = [s.p1, s.p2, s.p3, s.p4]; } // 2:2: P1·P2 vs P3·P4, 맞은편(P1↔P3, P2↔P4)이 단일 대상 효과의 상대
+    else { s.p1 = mk('p1', 'p1', 1, 0); s.p2 = mk('p2', 'p2', 0, 0); s.players = [s.p1, s.p2]; }
     return s;
   }
 
@@ -85,12 +88,12 @@
   const redrawCost = p => C.RC[Math.min(p.rc, C.RC.length - 1)];
   function redraw(s, p) {
     if (p.deck.length > 0 || p.grave.length === 0 || p.mana < redrawCost(p)) return false;
-    const o = foe(s, p), ts = springTraps(s, o, 'R');
+    const ts = springAll(s, p, 'R');
     p.mana -= redrawCost(p); p.rc++; s.ev.push('redraw');
     p.deck = p.grave.slice(); shuffle(p.deck); p.grave = [];
     while (p.pend > 0 && p.deck.length > 0 && p.hand.length < C.HAND) { p.hand.push(p.deck.pop()); p.pend--; }
     if (p.hand.length >= C.HAND) p.pend = 0;
-    for (const t of ts) trap(t, s, o, p);
+    for (const [t, o] of ts) trap(t, s, o, p);
     return true;
   }
 
@@ -105,22 +108,22 @@
   function muzzle(s, id, p) {
     const d = dirOf(p), big = Cards[id].cost >= 5 ? 2 : 1, f = foe(s, p);
     if (id === 'A13' || id === 'A19' || id === 'A10') return;
-    if (id === 'A11') { burst(s, C.W / 2, (C.TOP + C.BOT) / 2, p.id, 24, 300, 0.5); ring(s, C.W / 2, (C.TOP + C.BOT) / 2, p.id, 60); }
-    else if (id === 'A14') { ring(s, f.x, f.y, p.id, 220); burst(s, f.x, f.y, p.id, 16, 160, 0.5); }
-    else { burst(s, p.x + d * 20, p.y, p.id, 8 * big, 240, 0.3, d > 0 ? 0 : PI, 1.4); ring(s, p.x + d * 20, p.y, p.id, 28 * big); }
+    if (id === 'A11') { burst(s, C.W / 2, (C.TOP + C.BOT) / 2, p.team, 24, 300, 0.5); ring(s, C.W / 2, (C.TOP + C.BOT) / 2, p.team, 60); }
+    else if (id === 'A14') { ring(s, f.x, f.y, p.team, 220); burst(s, f.x, f.y, p.team, 16, 160, 0.5); }
+    else { burst(s, p.x + d * 20, p.y, p.team, 8 * big, 240, 0.3, d > 0 ? 0 : PI, 1.4); ring(s, p.x + d * 20, p.y, p.team, 28 * big); }
   }
 
   // ── 카드 효과 ──
   function col(s, p, n, x, vx, r = C.BULLET_R) {
     const sp = 60 + 2 * r; n = Math.min(n, Math.floor(390 / sp) + 1);
     const h = sp * (n - 1), y0 = Math.min(C.BOT - h / 2, Math.max(C.TOP + h / 2, p.y)) - h / 2;
-    for (let i = 0; i < n; i++) add(s, x, y0 + i * sp, vx, 0, p.id, { r });
+    for (let i = 0; i < n; i++) add(s, x, y0 + i * sp, vx, 0, p.team, { r });
   }
   function wobble(s, p, both) {
     const d = dirOf(p), n = 5;
     for (let k = 0; k < n; k++) {
       const y0 = C.TOP + 60 + (k + 0.5) * (Span - 120) / n, A = rnd(25, 55), w = rnd(2, 4), ph = rnd(0, 7), A2 = rnd(10, 30), w2 = rnd(5, 8), ph2 = rnd(0, 7), wx = rnd(2, 4), phx = rnd(0, 7);
-      add(s, p.x + d * 30, y0, d * 200, 0, p.id, { r: C.BIG_R, upd: b => {
+      add(s, p.x + d * 30, y0, d * 200, 0, p.team, { r: C.BIG_R, upd: b => {
         b.y = y0 + A * Math.sin(w * b.age + ph) + A2 * Math.sin(w2 * b.age + ph2);
         if (both) b.vx = d * (200 + 120 * Math.sin(wx * b.age + phx));
         return true;
@@ -130,8 +133,8 @@
   function fire(s, id, who, m, inp, twice) {
     effect(id, s, who, m, inp); muzzle(s, id, who);
     if (!twice) return;
-    let v = 0; for (const b of s.pool) if (b.active && b.age === 0 && b.owner === who.id) v = Math.max(v, Math.hypot(b.vx, b.vy));
-    const snap = { id: who.id, dirV: dirOf(who), x: who.x, y: who.y };
+    let v = 0; for (const b of s.pool) if (b.active && b.age === 0 && b.owner === who.team) v = Math.max(v, Math.hypot(b.vx, b.vy));
+    const snap = { id: who.id, team: who.team, fi: who.fi, dirV: dirOf(who), x: who.x, y: who.y };
     later(s, v > 0 ? 60 / v : 0.3, () => { effect(id, s, snap, m, inp); muzzle(s, id, snap); });
   }
 
@@ -142,46 +145,46 @@
       case 'A02': for (let k = 0; k < 2; k++) col(s, p, cnt(15, m), p.x + d * (20 + k * 45), d * 300); break;
       case 'A03': col(s, p, cnt(10, m), p.x + d * 20, d * 420, C.BIG_R); break;
       case 'A04': { const n = Math.min(cnt(10, m), 10);
-        for (let i = 0; i < n; i++) { const a = (i / (n - 1) - 0.5) * PI / 2; add(s, p.x, p.y, Math.cos(a) * d * 240, Math.sin(a) * 240, p.id); } break; }
+        for (let i = 0; i < n; i++) { const a = (i / (n - 1) - 0.5) * PI / 2; add(s, p.x, p.y, Math.cos(a) * d * 240, Math.sin(a) * 240, p.team); } break; }
       case 'A05': { const n = cnt(20, m), g = C.TOP + rand() * (Span - GAP), ox = p.x + d * 30;
         for (let i = 0; i < n; i++) { const y = C.TOP + (i + 0.5) * Span / n;
-          if (y < g || y >= g + GAP) later(s, i * 1.2 / n, () => add(s, ox, y, d * 160, 0, p.id)); } break; }
+          if (y < g || y >= g + GAP) later(s, i * 1.2 / n, () => add(s, ox, y, d * 160, 0, p.team)); } break; }
       case 'A06': { const n = cnt(20, m), ox = p.x + d * 30; let g1 = rnd(C.TOP, C.BOT - 4 * GAP), g2 = rnd(g1 + 3 * GAP, C.BOT - GAP); if (rand() < 0.5) [g1, g2] = [g2, g1]; // 간격 >= 3*GAP 보장(재추첨 루프는 가운데 값에서 무한 반복)
         const shift = y => g2 > g1 ? (y >= g1 + GAP && y < g2 + GAP ? -GAP : 0) : (y >= g2 && y < g1 ? GAP : 0);
         for (let i = n - 1; i >= 0; i--) {
           const y = C.TOP + (i + 0.5) * Span / n; if (y >= g1 && y < g1 + GAP) continue;
           const sh = shift(y);
-          later(s, (n - 1 - i) * 1.2 / n, () => add(s, ox, y, d * 160, 0, p.id, { upd: b => {
+          later(s, (n - 1 - i) * 1.2 / n, () => add(s, ox, y, d * 160, 0, p.team, { upd: b => {
             if (sh !== 0 && b.sl === 0 && (b.x - C.W / 2) * d >= 0) { b.sl = 1; b.t0 = b.age; b.vy = sh / 0.3; }
             else if (b.sl === 1 && b.age - b.t0 >= 0.3) { b.sl = 2; b.vy = 0; }
             return true;
           } }));
         } break; }
-      case 'A07': { const n = cnt(1, m); for (let i = 0; i < n; i++) add(s, p.x, p.y + (i - (n - 1) / 2) * 30, d * 200, 0, p.id, { home: 200, ttl: 6 }); break; }
-      case 'A08': for (let i = 0; i < cnt(15, m); i++) { const a = (rand() - 0.5) * 0.9, v = 180 + rand() * 100; add(s, p.x, p.y, Math.cos(a) * d * v, Math.sin(a) * v, p.id); } break;
-      case 'A09': add(s, p.x + d * 20, p.y, d * 220, 0, p.id, { sfx: true, upd: b => {
+      case 'A07': { const n = cnt(1, m); for (let i = 0; i < n; i++) add(s, p.x, p.y + (i - (n - 1) / 2) * 30, d * 200, 0, p.team, { home: 200, ttl: 6 }); break; }
+      case 'A08': for (let i = 0; i < cnt(15, m); i++) { const a = (rand() - 0.5) * 0.9, v = 180 + rand() * 100; add(s, p.x, p.y, Math.cos(a) * d * v, Math.sin(a) * v, p.team); } break;
+      case 'A09': add(s, p.x + d * 20, p.y, d * 220, 0, p.team, { sfx: true, upd: b => {
         if ((b.x - C.W / 2) * d < 0) return true;
         burst(s, b.x, b.y, b.owner, 14, 220, 0.4); ring(s, b.x, b.y, b.owner, 40);
         const n = cnt(16, m); for (let i = 0; i < n; i++) { const a = (d > 0 ? 0 : PI) + ((i + 0.5) / n - 0.5) * PI; add(s, b.x, b.y, Math.cos(a) * 200, Math.sin(a) * 200, b.owner); }
         return false;
       } }); break;
-      case 'A10': { const n = cnt(15, m), ab = islandX(f.id); for (let i = 0; i < n; i++) later(s, i / n, () => add(s, rnd(ab[0] + 10, ab[1] - 10), C.TOP, 0, 240, p.id)); break; }
+      case 'A10': { const n = cnt(15, m), ab = islandX(f.team); for (let i = 0; i < n; i++) later(s, i / n, () => add(s, rnd(ab[0] + 10, ab[1] - 10), C.TOP, 0, 240, p.team)); break; }
       case 'A11': { const n = cnt(75, m), fwd = d > 0 ? 0 : PI, ox = C.W / 2, oy = (C.TOP + C.BOT) / 2;
-        for (let i = 0; i < n; i++) later(s, i * 3 / n, () => { const a = fwd + i * 6 * PI / n; add(s, ox, oy, Math.cos(a) * 220, Math.sin(a) * 220, p.id); }); break; }
+        for (let i = 0; i < n; i++) later(s, i * 3 / n, () => { const a = fwd + i * 6 * PI / n; add(s, ox, oy, Math.cos(a) * 220, Math.sin(a) * 220, p.team); }); break; }
       case 'A12': { const rows = 7, cols = Math.ceil(cnt(40, m) / rows), ox = p.x + d * 30;
         const prof = t => t < 1.5 ? 90 : t < 2.3 ? 0 : Math.min(280, 90 + (t - 2.3) * 180);
         for (let c = 0; c < cols; c++) later(s, c * 0.5, () => { for (let r = 0; r < rows; r++)
-          add(s, ox, C.TOP + (r + 0.5) * Span / rows, d * 90, 0, p.id, { upd: b => { b.vx = d * prof(b.age); return true; } }); }); break; }
-      case 'A13': { const n = cnt(6, m), st = 34; s.fxs.push({ x: p.id === 'p1' ? C.ISLAND_W : 0, y: f.y - (n - 1) / 2 * st - 12, w: C.W - C.ISLAND_W, h: (n - 1) * st + 24, hot: s.el + 1, until: s.el + 2, owner: p.id, lit: false }); break; }
+          add(s, ox, C.TOP + (r + 0.5) * Span / rows, d * 90, 0, p.team, { upd: b => { b.vx = d * prof(b.age); return true; } }); }); break; }
+      case 'A13': { const n = cnt(6, m), st = 34; s.fxs.push({ x: p.team === 'p1' ? C.ISLAND_W : 0, y: f.y - (n - 1) / 2 * st - 12, w: C.W - C.ISLAND_W, h: (n - 1) * st + 24, hot: s.el + 1, until: s.el + 2, owner: p.team, lit: false }); break; }
       case 'A14': { const n = Math.min(cnt(12, m), 15);
-        for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, c = Math.cos(a), sn = Math.sin(a); const b = add(s, f.x + c * 220, f.y + sn * 220, -c * 80, -sn * 80, p.id); if (b) { b.cutD = -d; b.cutX = C.W / 2; } } break; }
+        for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, c = Math.cos(a), sn = Math.sin(a); const b = add(s, f.x + c * 220, f.y + sn * 220, -c * 80, -sn * 80, p.team); if (b) { b.cutD = -d; b.cutX = C.W / 2; } } break; }
       case 'A15': { const n = cnt(60, m);
-        for (let i = 0; i < n; i++) later(s, i * 3 / n, () => { const a = (rand() - 0.5) * 0.8, v = rnd(220, 320); add(s, p.x, p.y, Math.cos(a) * d * v, Math.sin(a) * v, p.id); }); break; }
+        for (let i = 0; i < n; i++) later(s, i * 3 / n, () => { const a = (rand() - 0.5) * 0.8, v = rnd(220, 320); add(s, p.x, p.y, Math.cos(a) * d * v, Math.sin(a) * v, p.team); }); break; }
       case 'A16': { const n = cnt(22, m), gap = 0.2 * Span, sp = (Span - gap) / n, ox = p.x + d * 30; let g0 = null;
         for (const t of [0, 1, 2]) { let g; do g = C.TOP + rnd(0, Span - gap); while (g0 !== null && Math.abs(g - g0) < 160); g0 = g;
-          for (let i = 0; i < n; i++) { let y = C.TOP + (i + 0.5) * sp; if (y >= g) y += gap; later(s, t, () => add(s, ox, y, d * 200, 0, p.id)); } } break; }
+          for (let i = 0; i < n; i++) { let y = C.TOP + (i + 0.5) * sp; if (y >= g) y += gap; later(s, t, () => add(s, ox, y, d * 200, 0, p.team)); } } break; }
       case 'A19': for (let i = 0; i < 4; i++) later(s, i, () => { for (const dd of i === 0 ? [0] : [-1, 1])
-        s.fxs.push({ x: p.id === 'p1' ? C.ISLAND_W : 0, y: (C.TOP + C.BOT) / 2 + dd * i * 60 - 7, w: C.W - C.ISLAND_W, h: 14, hot: s.el + 1, until: s.el + 2, owner: p.id, lit: false }); }); break;
+        s.fxs.push({ x: p.team === 'p1' ? C.ISLAND_W : 0, y: (C.TOP + C.BOT) / 2 + dd * i * 60 - 7, w: C.W - C.ISLAND_W, h: 14, hot: s.el + 1, until: s.el + 2, owner: p.team, lit: false }); }); break;
       case 'A17': wobble(s, p, false); break;
       case 'A18': wobble(s, p, true); break;
       case 'S01': pl.mana = Math.min(C.MANA_MAX, pl.mana + 3); break;
@@ -190,11 +193,11 @@
         pl.inv = Math.max(pl.inv, C.DASH_T); break; }
       case 'S03': pl.boost = true; break;
       case 'S04': draw1(pl); draw1(pl); break;
-      case 'S05': s.zones.push({ id: p.id, f: 0.5, until: s.el + 5 }); break;
+      case 'S05': s.zones.push({ id: p.team, f: 0.5, until: s.el + 5 }); break;
       case 'S06': f.mana = Math.max(0, f.mana - 2); break;
-      case 'S07': s.zones.push({ id: f.id, f: 2, until: s.el + 5 }); break;
+      case 'S07': s.zones.push({ id: f.team, f: 2, until: s.el + 5 }); break;
       case 'S08': { const n = pl.hand.length; pl.grave.push(...pl.hand); pl.hand = []; for (let i = 0; i < n - 1; i++) draw1(pl); break; }
-      case 'S09': { const ab = islandX(p.id); for (const x of s.pool) if (x.active && x.owner !== p.id && x.x >= ab[0] && x.x <= ab[1]) release(s, x); break; }
+      case 'S09': { const ab = islandX(p.team); for (const x of s.pool) if (x.active && x.owner !== p.team && x.x >= ab[0] && x.x <= ab[1]) release(s, x); break; }
       case 'S10': f.freeze = Math.max(f.freeze, 1.5); break;
       case 'S11': pl.copy = true; break;
       case 'S13': pl.ref = C.REF_T; break;
@@ -205,11 +208,11 @@
   function trap(id, s, o, a) {
     switch (id) {
       case 'T01': a.mana = Math.max(0, a.mana - 3); break;
-      case 'T02': { const d = a.id === 'p1' ? -1 : 1;
-        for (let i = 0; i < 5; i++) add(s, C.W / 2, a.y + (i - 2) * 30, d * 260, 0, o.id); break; }
+      case 'T02': { const d = a.team === 'p1' ? -1 : 1;
+        for (let i = 0; i < 5; i++) add(s, C.W / 2, a.y + (i - 2) * 30, d * 260, 0, o.team); break; }
       case 'T03': a.freeze = Math.max(a.freeze, 1); break;
       case 'T04': if (a.hand.length > 0) { const i = Math.floor(rand() * a.hand.length); a.grave.push(a.hand[i]); a.hand.splice(i, 1); } break;
-      case 'T07': for (let i = 0; i < 12; i++) { const t = i / 12 * 2 * PI; add(s, o.x, o.y, Math.cos(t) * 220, Math.sin(t) * 220, o.id); } break;
+      case 'T07': for (let i = 0; i < 12; i++) { const t = i / 12 * 2 * PI; add(s, o.x, o.y, Math.cos(t) * 220, Math.sin(t) * 220, o.team); } break;
       case 'T08': a.inv /= 2; break;
     }
   }
@@ -219,14 +222,16 @@
     const ts = o.traps.filter(t => Cards[t].on(id, K(id)));
     for (const t of ts) {
       o.traps.splice(o.traps.indexOf(t), 1); (Cards[t].exhaust ? o.gone : o.grave).push(t);
-      s.notes.push({ txt: `${o.id.toUpperCase()} 함정: ${Cards[t].name} — ${Cards[t].fx}`, victim: foe(s, o).id, until: s.el + 3 });
+      s.notes.push({ txt: `${o.id.toUpperCase()} 함정: ${Cards[t].name} — ${Cards[t].fx}`, victim: o.team === 'p1' ? 'p2' : 'p1', until: s.el + 3 });
     }
     return ts;
   }
+  // 상대 팀 전원의 함정 중 조건에 맞는 것을 발동 처리 → [[함정id, 주인], ...]
+  const springAll = (s, p, id) => { const out = []; for (const o of enemies(s, p)) for (const t of springTraps(s, o, id)) out.push([t, o]); return out; };
   function hit(s, t) {
-    if (t.inv > 0) return;
+    if (t.inv > 0 || t.lives <= 0) return;
     t.lives--; t.inv = C.INV; s.ev.push('hit'); s.pops.push({ x: t.x, y: t.y, until: s.el + 1 });
-    burst(s, t.x, t.y, foe(s, t).id, 22, 320, 0.5); ring(s, t.x, t.y, foe(s, t).id, 50);
+    burst(s, t.x, t.y, foe(s, t).team, 22, 320, 0.5); ring(s, t.x, t.y, foe(s, t).team, 50);
     for (const x of springTraps(s, t, 'HIT')) trap(x, s, t, foe(s, t));
   }
 
@@ -236,18 +241,18 @@
     const c = Cards[id];
     if (c.kind === 'trap' && p.traps.length >= C.TRAPS) {
       const full = '함정 칸이 가득 찼습니다';
-      s.notes = s.notes.filter(n => !(n.victim === p.id && n.txt === full)); // 연타해도 한 줄만
-      s.notes.push({ txt: full, victim: p.id, until: s.el + 1.5 });
+      s.notes = s.notes.filter(n => !(n.victim === p.team && n.txt === full)); // 연타해도 한 줄만
+      s.notes.push({ txt: full, victim: p.team, until: s.el + 1.5 });
       return false;
     }
     if (!free && p.mana < c.cost) return false;
     if (!free) { p.mana -= c.cost; p.hand.splice(i, 1); }
     if (c.kind === 'trap') p.traps.push(id);
     else if (!free) (c.exhaust ? p.gone : p.grave).push(id);
-    const o = foe(s, p), ts = springTraps(s, o, id);
+    const o = foe(s, p), ts = springAll(s, p, id), tid = ts.map(x => x[0]);
     s.cur = ++s.ser;
-    if (ts.includes('T06')) s.half.set(s.cur, 0);
-    if (!ts.includes('T05')) {
+    if (tid.includes('T06')) s.half.set(s.cur, 0);
+    if (!tid.includes('T05')) {
       const m = mult(s.el), bullet = c.kind === 'atk' && !c.zone, twice = bullet && p.boost;
       if (twice) p.boost = false;
       if (c.kind !== 'trap') fire(s, id, p, m, inp, twice); else muzzle(s, id, p);
@@ -256,11 +261,11 @@
         const d = -dirOf(p), orig = s.cur; s.cur = ++s.ser;
         s.cuts.set(s.cur, { x: C.W / 2, d });
         if (s.half.has(orig)) s.half.set(s.cur, 0);
-        fire(s, id, { id: p.id, dirV: d, x: o.id === 'p1' ? 20 : C.W - 20, y: p.y }, m, inp, false); // 강화는 정방향만 2배, 복사본(반대방향)은 1배
+        fire(s, id, { id: p.id, team: p.team, fi: p.fi, dirV: d, x: o.team === 'p1' ? 20 : C.W - 20, y: p.y }, m, inp, false); // 강화는 정방향만 2배, 복사본(반대방향)은 1배
       }
     }
     s.cur = 0;
-    for (const t of ts) trap(t, s, o, p);
+    for (const [t, ow] of ts) trap(t, s, ow, p);
     s.ev.push(c.kind);
     if (!free) draw1(p, i);
     return true;
@@ -268,7 +273,7 @@
 
   const newInp = () => ({ dx: 0, dy: 0, sel: -1, redraw: false });
 
-  function step(s, dt, inp1, inp2) {
+  function step(s, dt, ...inps) { // 입력은 s.players 순서대로 (1:1은 inp1, inp2 / 2:2는 inp1..inp4)
     if (s.over) return;
     rand = s.rng;
     const rate = s.el < 60 ? 0.5 : 1;
@@ -278,8 +283,10 @@
     for (let qi = 0; qi < s.q.length; qi++) { const e = s.q[qi]; if (e.at <= s.el) { s.cur = e.cur; e.f(); } }
     s.cur = 0;
     s.q = s.q.filter(e => e.at > s.el);
-    for (const [p, inp] of [[s.p1, inp1], [s.p2, inp2]]) {
-      const ab = islandX(p.id), r = C.PLAYER_R, d = p.dash, il = Math.max(1, Math.hypot(inp.dx, inp.dy)); // 대각선도 같은 속도
+    for (let pi = 0; pi < s.players.length; pi++) {
+      const p = s.players[pi], inp = inps[pi] || newInp();
+      if (p.lives <= 0) continue; // 탈락한 플레이어는 행동 불가
+      const ab = islandX(p.team), r = C.PLAYER_R, d = p.dash, il = Math.max(1, Math.hypot(inp.dx, inp.dy)); // 대각선도 같은 속도
       let vx = inp.dx / il * C.MOVE, vy = inp.dy / il * C.MOVE, mdt = dt;
       if (d.t > 0) { mdt = Math.min(dt, d.t); vx = d.vx; vy = d.vy; d.t -= mdt; } // 남은 시간만큼만 이동
       if (p.freeze > 0) { vx = vy = 0; d.t = 0; p.freeze = Math.max(0, p.freeze - dt); }
@@ -295,12 +302,15 @@
       if (again && !playCard(s, p, Math.min(p.sel, p.hand.length - 1), inp)) { p.fail = 0.4; s.ev.push('fail'); }
       if (inp.redraw) redraw(s, p);
     }
+    const en1 = s.players.filter(q => q.team === 'p1' && q.lives > 0), en2 = s.players.filter(q => q.team === 'p2' && q.lives > 0);
     for (const b of s.pool) {
       if (!b.active) continue;
-      const tgt = b.owner === 'p1' ? s.p2 : s.p1;
+      const en = b.owner === 'p1' ? en2 : en1; // 이 탄이 맞출 수 있는 상대 팀의 생존자들
       b.age += dt;
       if (b.upd && !b.upd(b)) { release(s, b); continue; }
       if (b.home > 0) {
+        let tgt = en[0]; for (const q of en) if ((q.x - b.x) ** 2 + (q.y - b.y) ** 2 < (tgt.x - b.x) ** 2 + (tgt.y - b.y) ** 2) tgt = q;
+        if (!tgt) continue;
         const dx = tgt.x - b.x, dy = tgt.y - b.y; let L = Math.hypot(dx, dy); if (L === 0) L = 1; const k = Math.min(1, 3 * dt);
         b.vx += (dx / L * b.home - b.vx) * k; b.vy += (dy / L * b.home - b.vy) * k;
       }
@@ -311,9 +321,10 @@
       if ((b.sm -= dt) <= 0 && s.smokes.length < 600) { b.sm = 0.06; s.smokes.push({ x: b.x - b.vx * 0.02, y: b.y - b.vy * 0.02, r: b.r * 0.8, age: 0, life: 0.54 + rand() * 0.24, owner: b.owner }); } // 연기 꼬리(표시 전용)
       const outside = (b.x < -20 && b.vx <= 0) || (b.x > C.W + 20 && b.vx >= 0) || (b.y < C.TOP - 20 && b.vy <= 0) || (b.y > C.BOT + 20 && b.vy >= 0);
       if ((b.ttl -= dt) <= 0 || outside || (b.cutD !== 0 && (b.x - b.cutX) * b.cutD >= 0)) { release(s, b); continue; }
-      const ex = b.x - tgt.x, ey = b.y - tgt.y, rr = C.PLAYER_R + b.r;
-      if (ex * ex + ey * ey > rr * rr) continue;
-      hit(s, tgt);
+      const rr = C.PLAYER_R + b.r; let hitP = null;
+      for (const q of en) { const ex = b.x - q.x, ey = b.y - q.y; if (ex * ex + ey * ey <= rr * rr) { hitP = q; break; } }
+      if (!hitP) continue;
+      hit(s, hitP);
       release(s, b);
     }
     for (const q of s.smokes) q.age += dt;
@@ -324,12 +335,13 @@
       if (!f.owner || s.el < f.hot) continue;
       if (!f.lit) { f.lit = true; burst(s, f.owner === 'p1' ? f.x : f.x + f.w, f.y + f.h / 2, f.owner, 18, 420, 0.4, f.owner === 'p1' ? 0 : PI, 1.2); }
       burst(s, rnd(f.x, f.x + f.w), f.y + rand() * f.h, f.owner, 2, 120, 0.3, -PI / 2, 3); // 빔을 따라 튀는 불꽃
-      const t = f.owner === 'p1' ? s.p2 : s.p1, r = C.PLAYER_R;
-      if (t.x + r >= f.x && t.x - r <= f.x + f.w && t.y + r >= f.y && t.y - r <= f.y + f.h) hit(s, t);
+      const r = C.PLAYER_R;
+      for (const t of f.owner === 'p1' ? en2 : en1) if (t.x + r >= f.x && t.x - r <= f.x + f.w && t.y + r >= f.y && t.y - r <= f.y + f.h) hit(s, t);
     }
-    if (s.p1.lives <= 0 || s.p2.lives <= 0 || s.t === 0) {
+    const alive = tm => s.players.some(q => q.team === tm && q.lives > 0), tl = tm => s.players.reduce((a, q) => a + (q.team === tm ? Math.max(0, q.lives) : 0), 0);
+    if (!alive('p1') || !alive('p2') || s.t === 0) { // 한 팀이 전원 탈락하면 종료, 시간 종료 시 팀 생명 합이 많은 쪽 승
       s.over = true; s.ev.push('over');
-      s.result = s.p1.lives === s.p2.lives ? 'draw' : s.p1.lives > s.p2.lives ? 'p1' : 'p2';
+      s.result = tl('p1') === tl('p2') ? 'draw' : tl('p1') > tl('p2') ? 'p1' : 'p2';
     }
   }
 
@@ -363,7 +375,7 @@
   const DIRS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
   function aiMove(s, p, o, ai) {
-    const L = ai.lv, ab = islandX(p.id), R = C.PLAYER_R, mv = ai.mv || (ai.mv = { dx: 0, dy: 0, until: -1, danger: 1e9 });
+    const L = ai.lv, ab = islandX(p.team), R = C.PLAYER_R, mv = ai.mv || (ai.mv = { dx: 0, dy: 0, until: -1, danger: 1e9 });
     // 배회: 위협이 없으면 상대 x에서 먼 쪽(자기 섬 바깥쪽)을 오가며 이동 + 무작위 멈춤. 위협이 있으면 회피 입력이 우선
     const wd = ai.w || (ai.w = { until: 0, tx: p.x, ty: p.y, idle: false });
     if (s.el + 5 < wd.until) wd.until = 0; // 재시작 대비
@@ -381,8 +393,8 @@
     mv.until = s.el + L.react;
     if (L.lapse > 0 && rand() < L.lapse) return mv; // 판단을 놓침(이전 입력 유지)
 
-    const bs = s.pool.filter(x => x.active && x.owner === o.id && (x.x - p.x) ** 2 + (x.y - p.y) ** 2 < L.sight * L.sight);
-    const ls = s.fxs.filter(f => f.owner === o.id && (s.el >= f.hot || f.hot - s.el <= L.laser)); // 아직 예고 전인 레이저는 선행 시간 안에서만 의식
+    const bs = s.pool.filter(x => x.active && x.owner === o.team && (x.x - p.x) ** 2 + (x.y - p.y) ** 2 < L.sight * L.sight);
+    const ls = s.fxs.filter(f => f.owner === o.team && (s.el >= f.hot || f.hot - s.el <= L.laser)); // 아직 예고 전인 레이저는 선행 시간 안에서만 의식
     const n = bs.length, DT = 0.05, N = Math.max(1, Math.round((ls.length ? Math.max(L.hor, L.laser) : L.hor) / DT)), K1 = 5;
     const bx = new Float32Array((N + 1) * n), by = new Float32Array((N + 1) * n), rr = new Float32Array(n);
     for (let i = 0; i < n; i++) {
@@ -437,7 +449,7 @@
     ai.next = s.el + rnd(...L.think);
     if (p.deck.length === 0 && p.grave.length > 0 && p.mana >= redrawCost(p) && (p.pend > 0 || p.hand.length <= 2)) { inp.redraw = true; return inp; }
     const sm = L.smart, kindOf = id => Cards[id].kind;
-    const near = s.pool.filter(x => x.active && x.owner === o.id && Math.abs(x.x - p.x) < 300).length;
+    const near = s.pool.filter(x => x.active && x.owner === o.team && Math.abs(x.x - p.x) < 300).length;
     const atk = p.hand.some(h => kindOf(h) === 'atk' && Cards[h].cost >= 3);
     const buffed = p.boost || p.copy;
     const usable = id => {
