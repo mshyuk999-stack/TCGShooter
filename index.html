@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TCGSHOOT</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: #070818; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; object-fit: contain; }
 </style>
 </head>
@@ -13,17 +13,22 @@
 <canvas id="cv" width="1280" height="720"></canvas>
 <div id="cheat" style="display:none;position:fixed;top:8px;left:8px;background:#111c;color:#fff;font:13px 'Malgun Gothic',sans-serif;padding:10px;border:1px solid #666;line-height:2"></div>
 <style>
-  #deck { display:none; position:fixed; inset:0; background:#080a12f2; color:#fff; font:14px 'Malgun Gothic',sans-serif; flex-direction:column; padding:16px 24px; box-sizing:border-box; }
-  #deck .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px }
-  #deck button { background:#222a3c; color:#fff; border:1px solid #556; border-radius:4px; padding:6px 12px; cursor:pointer; font:inherit }
-  #deck button.on { background:#3a5ea8; border-color:#8af } #deck button:disabled { opacity:.35; cursor:default }
-  #deck .cnt { font-size:18px; font-weight:bold; margin:0 12px } #deck .cnt.full { color:#7f7 }
-  #deck .grid { flex:1; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:8px; align-content:start; padding-right:6px }
-  #deck .c { border:2px solid #333; border-radius:6px; padding:8px; cursor:pointer; opacity:.4; background:#14161e; min-height:84px }
-  #deck .c.sel { opacity:1; border-color:#8f8 } #deck .c .h { display:flex; justify-content:space-between; font-weight:bold; margin-bottom:4px }
-  #deck .c .co { background:#2468b8; border-radius:50%; width:22px; height:22px; text-align:center; line-height:22px }
-  #deck .c .d { font-size:12px; color:#bbb; line-height:1.4 } #deck .ex { color:#fb4; font-size:11px }
-  #deck .atk { background:#2a1414 } #deck .skill { background:#14202e } #deck .trap { background:#221430 }
+  #deck { display:none; position:fixed; inset:0; background:radial-gradient(ellipse at 20% 0%,#2a0c3af0,transparent 60%),radial-gradient(ellipse at 80% 100%,#0a2a55f0,transparent 60%),#090a1ef6; color:#fff; font:14px 'Malgun Gothic',sans-serif; flex-direction:column; padding:16px 24px; box-sizing:border-box; }
+  #deck .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; padding:10px 14px; border:2px solid #7a6cff; border-radius:12px; background:#0e0c26e6; box-shadow:0 0 14px #7a6cff88, inset 0 0 10px #7a6cff33 }
+  #deck button { background:#16183a; color:#fff; border:1px solid #4a4f8a; border-radius:8px; padding:6px 12px; cursor:pointer; font:inherit }
+  #deck button:hover:not(:disabled) { border-color:#9a8cff; box-shadow:0 0 8px #7a6cff99 }
+  #deck button.on { background:#3a2a8a; border-color:#b4a8ff; box-shadow:0 0 10px #7a6cffaa } #deck button:disabled { opacity:.35; cursor:default }
+  #deck #d_go:not(:disabled) { background:linear-gradient(#ff4fa8,#c0307e); border-color:#ffd6ec; box-shadow:0 0 12px #ff4fa8aa; font-weight:bold }
+  #deck .cnt { font-size:18px; font-weight:bold; margin:0 12px } #deck .cnt.full { color:#5fffb0; text-shadow:0 0 8px #5fffb0 }
+  #deck .grid { flex:1; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; align-content:start; padding:4px 6px 4px 2px }
+  #deck .c { border:2px solid #333; border-radius:10px; padding:8px 10px; cursor:pointer; opacity:.45; min-height:84px; transition:opacity .1s, box-shadow .1s }
+  #deck .c:hover { opacity:.75 }
+  #deck .c.sel { opacity:1; border-color:#ffd84a; box-shadow:0 0 12px #ffd84a99 } #deck .c .h { display:flex; justify-content:space-between; align-items:center; font-weight:bold; margin-bottom:4px }
+  #deck .c .co { background:#0c0e22; border:2px solid #2fd0ff; border-radius:50%; width:22px; height:22px; text-align:center; line-height:22px; font-weight:bold }
+  #deck .c .d { font-size:12px; color:#d4d6f0; line-height:1.4 } #deck .ex { color:#ffb84a; font-size:11px }
+  #deck .atk { background:linear-gradient(#6a1236,#2c0718); border-color:#ff5a86 } #deck .atk .co { border-color:#ff9a2e }
+  #deck .skill { background:linear-gradient(#123a70,#081a3a); border-color:#4cb8ff }
+  #deck .trap { background:linear-gradient(#40166e,#1a0836); border-color:#b47cff } #deck .trap .co { border-color:#b47cff }
 </style>
 <div id="deck">
   <div class="bar"><b style="font-size:20px">덱 편성</b><span id="d_who"></span><span class="cnt" id="d_cnt"></span>
@@ -32,15 +37,16 @@
   <div class="grid" id="d_grid"></div>
 </div>
 <style>
-  #net { display:none; position:fixed; inset:0; z-index:20; background:#080a12; color:#fff; font:15px 'Malgun Gothic',sans-serif; flex-direction:column; align-items:center; justify-content:center; gap:14px; overflow:auto; padding:16px; box-sizing:border-box }
-  #net .box { width:min(560px,100%); background:#10131d; border:1px solid #2c3347; border-radius:8px; padding:14px 16px; box-sizing:border-box }
-  #net .box h3 { margin:0 0 8px; font-size:16px; color:#cfe }
+  #net { display:none; position:fixed; inset:0; z-index:20; background:radial-gradient(ellipse at 20% 0%,#2a0c3a,transparent 60%),radial-gradient(ellipse at 80% 100%,#0a2a55,transparent 60%),#090a1e; color:#fff; font:15px 'Malgun Gothic',sans-serif; flex-direction:column; align-items:center; justify-content:center; gap:14px; overflow:auto; padding:16px; box-sizing:border-box }
+  #net .box { width:min(560px,100%); background:#0e0c26e6; border:2px solid #3fd8ff; border-radius:12px; padding:14px 16px; box-sizing:border-box; box-shadow:0 0 14px #3fd8ff66, inset 0 0 10px #3fd8ff22 }
+  #net .box + .box { border-color:#ff4fa8; box-shadow:0 0 14px #ff4fa866, inset 0 0 10px #ff4fa822 }
+  #net .box h3 { margin:0 0 8px; font-size:16px; color:#eef0ff }
   #net .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
-  #net .sub { font-size:13px; color:#99a; line-height:1.5; margin:0 0 8px }
-  #net input { background:#14161e; color:#fff; border:1px solid #556; border-radius:4px; padding:7px 10px; font:inherit }
-  #net button { background:#222a3c; color:#fff; border:1px solid #556; border-radius:4px; padding:8px 14px; cursor:pointer; font:inherit }
-  #net button:hover:not(:disabled) { background:#2f3a55 }
-  #net button.big { padding:12px 18px; font-size:16px; background:#1f4a6b; border-color:#4a8fc0 }
+  #net .sub { font-size:13px; color:#a8acd0; line-height:1.5; margin:0 0 8px }
+  #net input { background:#0c0e22; color:#fff; border:1px solid #4a4f8a; border-radius:8px; padding:7px 10px; font:inherit }
+  #net button { background:#16183a; color:#fff; border:1px solid #4a4f8a; border-radius:8px; padding:8px 14px; cursor:pointer; font:inherit }
+  #net button:hover:not(:disabled) { border-color:#9a8cff; box-shadow:0 0 8px #7a6cff99 }
+  #net button.big { padding:12px 18px; font-size:16px; background:linear-gradient(#3a2a8a,#1e1650); border-color:#9a8cff }
   #net button:disabled { opacity:.35; cursor:default }
   #net .state { font-size:13px; padding:3px 10px; border-radius:12px; background:#3a2020; color:#ffb0b0 } #net .state.ok { background:#1d3a28; color:#a8f0c0 }
   #n_msg { min-height:26px; color:#8cf; font-size:17px; text-align:center } #n_info { font-size:12px; color:#889 }
@@ -166,8 +172,11 @@ dk.addEventListener('click', e => {
   else if (t.id === 'd_go' && !t.disabled) { saveLastDecks(); if (netMode) openLobby(); else start(); return; }
   const top = $('d_grid').scrollTop; renderDeck(); $('d_grid').scrollTop = top;
 });
-const COL = { p1: ['#ff6b6b', '#ffd2a8'], p2: ['#6bd6ff', '#c4f4ff'] };
-const KIND = { atk: '#6b2929', skill: '#294a6b', trap: '#4a296b' };
+const COL = { p1: ['#ff4f9a', '#ffd6e8'], p2: ['#3fd8ff', '#d2f8ff'] };
+// 카드 종류별 네온 스타일: 배경 그라데이션 2색, 테두리, 아이콘 발광색, 코스트 배지 링
+const KSTY = { atk: { bg: ['#6a1236', '#2c0718'], edge: '#ff5a86', glow: '#ff7a5a', badge: '#ff9a2e' },
+  skill: { bg: ['#123a70', '#081a3a'], edge: '#4cb8ff', glow: '#5fe2ff', badge: '#2fd0ff' },
+  trap: { bg: ['#40166e', '#1a0836'], edge: '#b47cff', glow: '#d39cff', badge: '#b47cff' } };
 
 // ── 온라인 대전: PeerJS 공개 중계로 상대를 찾고 PC끼리 WebRTC 직접 통신(net.js Client) + 결정적 락스텝. 두 PC가 같은 시드·같은 입력으로 각자 Sim을 돌린다 ──
 // net = { cl, conn, phase:'lobby'|'wait'|'deck'|'play', mine, theirs, side, seed, ls, ask, end, warn, rtts }
@@ -274,47 +283,59 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-function txt(t, x, y, size, color, align = 'left', bold = false) {
-  g.font = (bold ? 'bold ' : '') + size + 'px "Malgun Gothic", sans-serif'; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, x, y);
+function txt(t, x, y, size, color, align = 'left', bold = false, maxW) {
+  g.font = (bold ? 'bold ' : '') + size + 'px "Malgun Gothic", sans-serif'; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle';
+  if (maxW) g.fillText(t, x, y, maxW); else g.fillText(t, x, y);
 }
 const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 const circle = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
 
-// ── 스타2 "미사일 피하기" 풍 비주얼: 금속 바닥 섬 + 리벳 벽 + 불꽃 꼬리 미사일 + 선택 링/초록 체력바 ──
-// 배경은 한 번만 오프스크린에 그려 재사용(성능). 게임 로직과 무관한 순수 그리기.
+// ── 네온 아레나 비주얼: 진영색(P1 핑크·P2 시안) 발광 테두리 + 마름모 격자 바닥 + 코너 브래킷/쉐브론 ──
+// 배경·HUD 틀은 한 번만 오프스크린에 그려 재사용(성능). 게임 로직과 무관한 순수 그리기.
+const NEON = {
+  p1: { c: '#ff4fa8', rgb: '255,79,168', core: '#ffd6ec', mana: ['#a8f6ff', '#1fc4ff'], deco: '#ff7a4a' },
+  p2: { c: '#3fd8ff', rgb: '63,216,255', core: '#d8f8ff', mana: ['#ffb8f2', '#ff3fc8'], deco: '#3fb4ff' },
+};
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function poly(c, pts) { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); }
+function neon(c, col, core, w = 3, blur = 16) { // 현재 경로를 발광선으로: 굵은 색 글로우 + 밝은 심지
+  c.save(); c.shadowColor = col; c.shadowBlur = blur; c.strokeStyle = col; c.lineWidth = w; c.stroke(); c.stroke();
+  c.shadowBlur = 0; c.strokeStyle = core; c.lineWidth = Math.max(1, w * .4); c.stroke(); c.restore();
+}
 const bgCv = document.createElement('canvas'); bgCv.width = C.W; bgCv.height = C.H;
 (function () {
   const b = bgCv.getContext('2d'), T = C.TOP, B = C.BOT, H = C.H, W = C.W;
-  const lg = (y0, y1, stops) => { const q = b.createLinearGradient(0, y0, 0, y1); stops.forEach(([o, c]) => q.addColorStop(o, c)); return q; };
-  b.fillStyle = lg(0, H, [[0, '#06070e'], [1, '#0d0a12']]); b.fillRect(0, 0, W, H);
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // 고정 시드: 별이 매번 같은 자리
-  for (let i = 0; i < 90; i++) { b.fillStyle = `rgba(190,210,255,${0.1 + rnd() * 0.35})`; b.fillRect(rnd() * W, rnd() * H, 1 + (rnd() < 0.15), 1 + (rnd() < 0.15)); }
+  const bg = b.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0c0d22'); bg.addColorStop(1, '#070818'); b.fillStyle = bg; b.fillRect(0, 0, W, H);
+  b.strokeStyle = 'rgba(130,120,230,.045)'; b.lineWidth = 1; // 바탕 전체의 은은한 사선 격자
+  for (let k = -H; k < W; k += 40) { b.beginPath(); b.moveTo(k, 0); b.lineTo(k + H, H); b.moveTo(k + H, 0); b.lineTo(k, H); b.stroke(); }
   for (const id of ['p1', 'p2']) {
-    const [x0, x1] = Sim.islandX(id), w = x1 - x0, tint = id === 'p1' ? '255,110,70' : '70,160,255';
-    b.save(); b.beginPath(); b.rect(x0, T, w, B - T); b.clip();
-    b.fillStyle = '#1b1e26'; b.fillRect(x0, T, w, B - T);
-    for (let y = T, j = 0; y < B; y += 42, j++) for (let x = x0, i = 0; x < x1; x += 42, i++) { b.fillStyle = (i + j) % 2 ? '#20232c' : '#191b22'; b.fillRect(x, y, 42, 42); }
-    const sh = b.createLinearGradient(0, T, 0, B); sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(.25, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.35)');
-    b.fillStyle = sh; b.fillRect(x0, T, w, B - T);
-    b.fillStyle = `rgba(${tint},.07)`; b.fillRect(x0, T, w, B - T); // 진영 색 살짝
-    const ex = id === 'p1' ? x1 - 3 : x0, eg = b.createLinearGradient(id === 'p1' ? x1 - 36 : x1 - w + 36, 0, id === 'p1' ? x1 : x0, 0);
-    eg.addColorStop(0, `rgba(${tint},0)`); eg.addColorStop(1, `rgba(${tint},.35)`); b.fillStyle = eg; b.fillRect(id === 'p1' ? x1 - 36 : x0, T, 36, B - T);
-    b.fillStyle = `rgba(${tint},.9)`; b.fillRect(ex, T, 3, B - T); // 간극 쪽 가장자리 발광선
+    const [ix0, ix1] = Sim.islandX(id), N = NEON[id], x0 = ix0 + 6, y0 = T - 6, w = ix1 - ix0 - 12, h = B - T + 12, R = 16;
+    b.save(); rr(b, x0, y0, w, h, R); b.clip();
+    const fg = b.createRadialGradient(x0 + w / 2, y0 + h / 2, 20, x0 + w / 2, y0 + h / 2, w * .8);
+    if (id === 'p1') { fg.addColorStop(0, '#4e1042'); fg.addColorStop(1, '#260620'); } else { fg.addColorStop(0, '#0e3468'); fg.addColorStop(1, '#061738'); }
+    b.fillStyle = fg; b.fillRect(x0, y0, w, h);
+    b.strokeStyle = `rgba(${N.rgb},.09)`; b.lineWidth = 1; // 마름모 격자 바닥
+    for (let k = -h; k < w + h; k += 36) { b.beginPath(); b.moveTo(x0 + k, y0); b.lineTo(x0 + k + h, y0 + h); b.moveTo(x0 + k + h, y0); b.lineTo(x0 + k, y0 + h); b.stroke(); }
+    b.shadowColor = N.c; b.shadowBlur = 40; b.strokeStyle = `rgba(${N.rgb},.55)`; b.lineWidth = 10; rr(b, x0 - 5, y0 - 5, w + 10, h + 10, R); b.stroke(); // 안쪽으로 번지는 빛
     b.restore();
-    // 뒷벽(리벳 패널) — 위쪽 + 앞 테두리 — 아래쪽
-    b.fillStyle = lg(T - 36, T, [[0, '#3a3d46'], [.55, '#262932'], [1, '#14161b']]); b.fillRect(x0, T - 36, w, 36);
-    b.fillStyle = 'rgba(255,255,255,.18)'; b.fillRect(x0, T - 36, w, 2); b.fillStyle = 'rgba(0,0,0,.6)'; b.fillRect(x0, T - 3, w, 3);
-    for (let x = x0 + 60; x < x1; x += 60) { b.fillStyle = 'rgba(0,0,0,.45)'; b.fillRect(x, T - 36, 2, 33); b.fillStyle = '#7b8090'; b.fillRect(x - 12, T - 20, 3, 3); b.fillRect(x + 8, T - 20, 3, 3); }
-    b.fillStyle = lg(B, B + 22, [[0, '#4a4e5a'], [.2, '#2b2e37'], [1, '#0e0f13']]); b.fillRect(x0, B, w, 22);
-    b.fillStyle = `rgba(${tint},.5)`; b.fillRect(x0, B, w, 2);
-    for (let x = x0 + 30; x < x1; x += 60) { b.fillStyle = '#6f7482'; b.fillRect(x, B + 10, 3, 3); }
+    rr(b, x0, y0, w, h, R); neon(b, N.c, N.core, 4, 22);
+    rr(b, x0 + 9, y0 + 9, w - 18, h - 18, 10); b.strokeStyle = `rgba(${N.rgb},.3)`; b.lineWidth = 1; b.stroke(); // 안쪽 가는 선
+    b.save(); b.strokeStyle = N.core; b.lineWidth = 4; b.shadowColor = N.c; b.shadowBlur = 12; b.lineCap = 'round'; // 코너 브래킷
+    for (const [cx, cy, sx, sy] of [[x0 + 9, y0 + 9, 1, 1], [x0 + w - 9, y0 + 9, -1, 1], [x0 + 9, y0 + h - 9, 1, -1], [x0 + w - 9, y0 + h - 9, -1, -1]]) {
+      b.beginPath(); b.moveTo(cx, cy + sy * 24); b.lineTo(cx, cy); b.lineTo(cx + sx * 24, cy); b.stroke();
+    }
+    b.restore();
+    const ex = id === 'p1' ? x0 + 26 : x0 + w - 26, dir = id === 'p1' ? 1 : -1; // 바깥쪽 가장자리 쉐브론(위·아래)
+    b.save(); b.lineWidth = 6; b.shadowColor = N.deco; b.shadowBlur = 8;
+    for (const [cy, sg] of [[y0 + 34, 1], [y0 + h - 34, -1]]) for (let i = 0; i < 2; i++) {
+      const yy = cy + sg * i * 16; b.strokeStyle = i ? N.deco : N.c; b.globalAlpha = .75;
+      b.beginPath(); b.moveTo(ex - dir * 7, yy + sg * 8); b.lineTo(ex + dir * 7, yy - sg * 8); b.stroke();
+    }
+    b.restore();
   }
-  const [, gx0] = Sim.islandX('p1'), [gx1] = Sim.islandX('p2'); // 간극: 어두운 심연 + 가장자리 그림자
-  const vg = b.createRadialGradient(W / 2, (T + B) / 2, 10, W / 2, (T + B) / 2, 260); vg.addColorStop(0, 'rgba(60,40,90,.28)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
-  b.fillStyle = vg; b.fillRect(gx0, T, gx1 - gx0, B - T);
 })();
-// 불꽃 꼬리(P1 주황·P2 청백) — 가산합성으로 겹칠수록 밝게
-const FIRE = { p1: ['rgba(255,80,20,.22)', 'rgba(255,165,40,.45)'], p2: ['rgba(30,130,255,.22)', 'rgba(110,220,255,.45)'] };
+// 탄 꼬리(P1 핑크·P2 시안) — 가산합성으로 겹칠수록 밝게
+const FIRE = { p1: ['rgba(255,40,140,.22)', 'rgba(255,120,200,.45)'], p2: ['rgba(30,150,255,.22)', 'rgba(110,230,255,.45)'] };
 function trails(owner, k, wk, lk) { // 한 레이어를 경로 하나로 모아 한 번에 채움
   g.beginPath(); let n = 0;
   for (const b of s.pool) if (b.active && b.owner === owner) {
@@ -334,10 +355,56 @@ function drawBullets() {
   g.globalCompositeOperation = 'source-over';
   for (const b of s.pool) if (b.active) { circle(b.x, b.y, b.r + 1.5, COL[b.owner][0]); circle(b.x, b.y, b.r * 0.55, '#fff'); } // 가독성: 색 테두리 + 흰 심지
 }
-function panel(x, y, w, h, accent) { // 스타2 UI풍: 어두운 청색 패널 + 얇은 발광 테두리
-  const q = g.createLinearGradient(0, y, 0, y + h); q.addColorStop(0, 'rgba(20,40,72,.92)'); q.addColorStop(1, 'rgba(6,12,28,.92)');
-  g.fillStyle = q; g.fillRect(x, y, w, h); g.strokeStyle = accent; g.lineWidth = 1.5; g.strokeRect(x + .5, y + .5, w - 1, h - 1);
-  g.fillStyle = accent; g.globalAlpha = .35; g.fillRect(x, y, w, 2); g.globalAlpha = 1;
+// HUD 고정 틀(상단 P1/타이머/P2 패널, 하단 마나·핸드 패널)도 한 번만 그려 재사용. SLOTS가 아래에서 정의되므로 첫 draw 때 만든다
+let hudCv = null;
+const handX = id => id === 'p1' ? 14 : C.W - 14 - (SLOTS * 88 - 4);
+function buildHud() {
+  hudCv = document.createElement('canvas'); hudCv.width = C.W; hudCv.height = C.H;
+  const b = hudCv.getContext('2d');
+  const frame = (pts, col, core, fill) => { poly(b, pts); b.fillStyle = fill; b.fill(); neon(b, col, core, 2.5, 12); };
+  frame([[10, 8], [412, 8], [434, 29], [412, 50], [10, 50]], NEON.p1.c, NEON.p1.core, 'rgba(22,10,34,.88)');
+  frame([[C.W - 10, 8], [C.W - 412, 8], [C.W - 434, 29], [C.W - 412, 50], [C.W - 10, 50]], NEON.p2.c, NEON.p2.core, 'rgba(8,16,38,.88)');
+  frame([[492, 29], [514, 8], [766, 8], [788, 29], [766, 50], [514, 50]], '#6a8cff', '#e2e8ff', 'rgba(10,12,36,.92)');
+  b.save(); b.lineWidth = 5; // 타이머 양옆 사선 장식(/// \\\)
+  for (const [x, d, col] of [[448, 1, NEON.p1.c], [818, -1, NEON.p2.c]]) { b.strokeStyle = col; b.shadowColor = col; b.shadowBlur = 8;
+    for (let i = 0; i < 3; i++) { const xx = x + i * 11; b.beginPath(); b.moveTo(xx - d * 5, 37); b.lineTo(xx + d * 5, 21); b.stroke(); } }
+  b.restore();
+  for (const id of ['p1', 'p2']) {
+    const N = NEON[id], x0 = handX(id), full = SLOTS * 88 - 4;
+    rr(b, x0 - 6, 570, full + 12, 28, 14); b.fillStyle = 'rgba(12,10,32,.9)'; b.fill(); neon(b, N.c, N.core, 2, 10);
+    rr(b, x0 - 6, 601, full + 12, 116, 12); b.fillStyle = 'rgba(12,10,32,.9)'; b.fill(); neon(b, N.c, N.core, 2.5, 14);
+    const dx = x0 + C.HAND * 88 - 2; b.fillStyle = `rgba(${N.rgb},.35)`; b.fillRect(dx, 608, 1, 64); // '다음 카드' 칸 구분선
+    b.fillStyle = `rgba(${N.rgb},.25)`; b.fillRect(x0 + 4, 679, full - 8, 1);
+  }
+}
+const iconCache = {};
+function iconImg(id, kind) { // 8x8 도트 아이콘을 발광 네온으로 한 번 그려 캐시(카드 중앙 아이콘)
+  const key = id + kind; if (iconCache[key]) return iconCache[key];
+  const cv2 = document.createElement('canvas'); cv2.width = cv2.height = 60; const b = cv2.getContext('2d'), h = ICONS[id], px = 5, K = KSTY[kind];
+  if (h) {
+    const gr = b.createLinearGradient(0, 10, 0, 50); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, K.glow);
+    b.fillStyle = gr; b.shadowColor = K.glow; b.shadowBlur = 9;
+    for (let r = 0; r < 8; r++) { const v = parseInt(h.substr(r * 2, 2), 16); for (let c = 0; c < 8; c++) if (v & (128 >> c)) b.fillRect(10 + c * px, 10 + r * px, px - .5, px - .5); }
+  }
+  return iconCache[key] = cv2;
+}
+function heart(x, y, s, col) { // 하트 도형(중심 x,y, 크기 s)
+  g.fillStyle = col; g.beginPath(); g.moveTo(x, y + s * .45);
+  g.bezierCurveTo(x - s * .9, y - s * .1, x - s * .45, y - s * .75, x, y - s * .25);
+  g.bezierCurveTo(x + s * .45, y - s * .75, x + s * .9, y - s * .1, x, y + s * .45); g.fill();
+}
+function topInfo(p, right) { // 상단 패널 내용: P1 ♥♥♥ | 함정 ○○○ (P2는 오른쪽 정렬로 같은 순서)
+  const items = [];
+  g.font = 'bold 24px "Malgun Gothic", sans-serif'; const wn = g.measureText(p.id.toUpperCase()).width;
+  items.push([wn, x => txt(p.id.toUpperCase(), x, 30, 24, '#fff', 'left', true)], [16]);
+  items.push([C.LIVES * 24, x => { for (let i = 0; i < C.LIVES; i++) heart(x + 11 + i * 24, 30, 22, i < p.lives ? '#ff4d7d' : 'rgba(255,255,255,.14)'); }], [10]);
+  items.push([1, x => box(x, 18, 1.5, 24, 'rgba(255,255,255,.35)')], [12]);
+  g.font = '17px "Malgun Gothic", sans-serif'; const wt = g.measureText('함정').width;
+  items.push([wt, x => txt('함정', x, 30, 17, '#e6e8ff')], [8]);
+  items.push([C.TRAPS * 20, x => { for (let i = 0; i < C.TRAPS; i++) { g.beginPath(); g.arc(x + 8 + i * 20, 30, 7, 0, 7); if (i < p.traps.length) { g.fillStyle = '#ffd84a'; g.fill(); } g.strokeStyle = '#e6e8ff'; g.lineWidth = 1.8; g.stroke(); } }]);
+  if (p.freeze > 0) items.push([8], [44, x => txt('빙결', x, 30, 17, '#8fe6ff', 'left', true)]);
+  const tot = items.reduce((a, [w]) => a + w, 0); let x = right ? C.W - 28 - tot : 28;
+  for (const [w, f] of items) { if (f) f(x); x += w; }
 }
 let shake = 0;
 
@@ -364,10 +431,12 @@ function draw() {
   for (const p of [s.p1, s.p2]) {
     const R = C.PLAYER_R, col = COL[p.id][0], blink = p.inv > 0 && Math.floor(p.inv * 10) % 2 === 1;
     g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(p.x, p.y + 12, R + 3, (R + 3) * .45, 0, 0, 7); g.fill(); // 그림자
-    g.strokeStyle = col; g.lineWidth = 2; g.globalAlpha = .9; g.beginPath(); g.ellipse(p.x, p.y + 10, R + 9, (R + 9) * .5, 0, 0, 7); g.stroke(); g.globalAlpha = 1; // 스타식 선택 링
+    g.save(); g.shadowColor = col; g.shadowBlur = 12; g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.ellipse(p.x, p.y + 10, R + 10, (R + 10) * .5, 0, 0, 7); g.stroke();
+    g.strokeStyle = COL[p.id][1]; g.lineWidth = 1; g.stroke(); g.restore(); // 발광 선택 링
     if (!blink) {
-      const rg = g.createRadialGradient(p.x - 4, p.y - 5, 2, p.x, p.y, R); rg.addColorStop(0, COL[p.id][1]); rg.addColorStop(1, col);
-      g.fillStyle = rg; g.beginPath(); g.arc(p.x, p.y, R, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1.5; g.stroke();
+      const rg = g.createRadialGradient(p.x - 4, p.y - 5, 2, p.x, p.y, R); rg.addColorStop(0, '#fff'); rg.addColorStop(.35, COL[p.id][1]); rg.addColorStop(1, col);
+      g.save(); g.shadowColor = col; g.shadowBlur = 16; g.fillStyle = rg; g.beginPath(); g.arc(p.x, p.y, R, 0, 7); g.fill(); g.restore();
+      g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.2; g.beginPath(); g.arc(p.x, p.y, R, 0, 7); g.stroke();
       box(p.x + Sim.dirOf(p) * 8 - 3, p.y - 3, 6, 6, '#fff'); // 바라보는 방향 표시
     }
     for (let i = 0; i < C.LIVES; i++) { const x = p.x + (i - C.LIVES / 2) * 11; box(x - 1, p.y - R - 17, 10, 6, '#000'); box(x, p.y - R - 16, 8, 4, i < p.lives ? '#38e046' : '#2a2f2a'); } // 초록 체력바(생명 칸)
@@ -382,29 +451,43 @@ function draw() {
   g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   for (const q of s.pops) txt('-♥', q.x, q.y - 24 - (1 - (q.until - s.el)) * 30, 22, '#ff4d6e', 'center');
 
-  // 상단 HUD (스타2 "팀 남은 목숨" 패널 느낌)
-  panel(450, 8, 380, 42, '#4aa8ff'); panel(10, 8, 330, 42, COL.p1[0]); panel(940, 8, 330, 42, COL.p2[0]);
-  txt(`${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}`, 640, 30, 22, '#fff', 'center');
-  if (net) txt('온라인 대전   Esc: 나가기   카드: 슬롯 키(1~7) 한 번=선택, 한 번 더=발동   재구성: 8', 640, 58, 13, '#888', 'center'); else
-  txt('F2: ' + (vsAI ? 'AI 대전 · ' + Sim.LEVELS[lv].name : '로컬 2인') + '   Esc: 일시정지   카드: 슬롯 키 한 번=선택, 한 번 더=발동', 640, 58, 13, '#888', 'center');
-  txt(net ? (net.side === 'p1' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: 방향키 (↑←↓→)', 20, 59, 13, '#aaa', 'left');
-  txt(net ? (net.side === 'p2' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: ' + (vsAI ? 'AI' : 'WASD'), 1260, 59, 13, '#aaa', 'right');
-  for (const [p, x, al] of [[s.p1, 20, 'left'], [s.p2, 1260, 'right']])
-    txt(`${p.id.toUpperCase()}  ${'♥'.repeat(p.lives)}${'♡'.repeat(C.LIVES - p.lives)}  함정 ${'●'.repeat(p.traps.length)}${'○'.repeat(C.TRAPS - p.traps.length)}${p.freeze > 0 ? ' 빙결' : ''}`, x, 30, 22, '#fff', al);
+  // 상단 HUD: P1 패널 / 타이머 / P2 패널 (고정 틀은 hudCv)
+  if (!hudCv) buildHud();
+  g.drawImage(hudCv, 0, 0);
+  g.save(); g.shadowColor = '#6aa8ff'; g.shadowBlur = 12;
+  txt(`${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}`, 640, 30, 30, '#fff', 'center', true); g.restore();
+  if (net) txt('온라인 대전   Esc: 나가기   카드: 슬롯 키(1~7) 한 번=선택, 한 번 더=발동   재구성: 8', 640, 62, 13, '#7d84b8', 'center'); else
+  txt('F2: ' + (vsAI ? 'AI 대전 · ' + Sim.LEVELS[lv].name : '로컬 2인') + '   Esc: 일시정지   카드: 슬롯 키 한 번=선택, 한 번 더=발동', 640, 62, 13, '#7d84b8', 'center');
+  txt(net ? (net.side === 'p1' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: 방향키 (↑←↓→)', 20, 63, 13, '#c58ab0', 'left');
+  txt(net ? (net.side === 'p2' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: ' + (vsAI ? 'AI' : 'WASD'), 1260, 63, 13, '#86b8cc', 'right');
+  topInfo(s.p1, false); topInfo(s.p2, true);
   for (const p of [s.p1, s.p2]) {
     let x = p.id === 'p1' ? 20 : 1260 - 80;
-    for (const [on, t, c] of [[p.boost, '강화', '#ff9e1a'], [p.copy, '복사', '#2ed4a8'], [p.ref > 0, '정제소 ' + Math.ceil(p.ref), '#4da6ff']]) if (on) { box(x, 68, 80, 24, c); txt(t, x + 40, 80, 16, '#000', 'center'); x += p.id === 'p1' ? 86 : -86; }
+    for (const [on, t, c] of [[p.boost, '강화', '#ff9e1a'], [p.copy, '복사', '#2ed4a8'], [p.ref > 0, '정제소 ' + Math.ceil(p.ref), '#4da6ff']]) if (on) {
+      g.save(); rr(g, x, 74, 80, 22, 11); g.fillStyle = c; g.shadowColor = c; g.shadowBlur = 10; g.fill(); g.restore();
+      txt(t, x + 40, 85, 14, '#10101e', 'center', true); x += p.id === 'p1' ? 86 : -86;
+    }
     const a = Sim.islandX(p.id); let k = 0;
-    for (const n of s.notes.filter(n => n.victim === p.id).slice(-3)) txt(n.txt, (a[0] + a[1]) / 2, 120 + k++ * 32, 24, '#b36bff', 'center', true);
+    g.save(); g.shadowColor = '#b36bff'; g.shadowBlur = 10;
+    for (const n of s.notes.filter(n => n.victim === p.id).slice(-3)) txt(n.txt, (a[0] + a[1]) / 2, 130 + k++ * 32, 24, '#d6a8ff', 'center', true);
+    g.restore();
   }
 
   // 하단 HUD: 마나·핸드
-  const hg = g.createLinearGradient(0, 566, 0, C.H); hg.addColorStop(0, '#2a3350'); hg.addColorStop(.06, '#151b2e'); hg.addColorStop(1, '#080a12');
-  g.fillStyle = hg; g.fillRect(0, 566, C.W, 154); box(0, 566, C.W, 2, '#4aa8ff'); box(0, 568, C.W, 1, 'rgba(255,255,255,.25)');
-  hand(s.p1, KEYS.p1, 14, net && net.side !== 'p1'); hand(s.p2, net ? KEYS.p1 : KEYS.p2, C.W - 14 - (SLOTS * 88 - 4), net && net.side !== 'p2'); // 온라인: 내 키는 항상 P1 키맵, 상대 손패는 가림
+  hand(s.p1, KEYS.p1, handX('p1'), net && net.side !== 'p1'); hand(s.p2, net ? KEYS.p1 : KEYS.p2, handX('p2'), net && net.side !== 'p2'); // 온라인: 내 키는 항상 P1 키맵, 상대 손패는 가림
 
-  const dim = (a, t, sub) => { box(0, 0, C.W, C.H, `rgba(0,0,0,${a})`); txt(t, 640, 300, 36, '#fff', 'center'); sub.forEach((l, i) => txt(l, 640, 360 + i * 40, i ? 22 : 24, '#fff', 'center')); };
-  if (s.over) { box(0, 280, C.W, 140, 'rgba(0,0,0,.6)'); txt(net ? (net.end || (s.result === 'draw' ? '무승부' : s.result === net.side ? '승리!' : '패배')) : s.result === 'draw' ? '무승부' : s.result.toUpperCase() + ' 승리', 640, 340, 36, '#fff', 'center'); txt(net ? 'Enter: 나가기 (모드 선택)' : 'Enter: 다시 시작 (모드 선택)', 640, 385, 18, '#fff', 'center'); }
+  const card = (y, h) => { rr(g, 400, y, 480, h, 16); g.fillStyle = 'rgba(12,10,34,.94)'; g.fill(); neon(g, '#7a6cff', '#e4e0ff', 2.5, 18); };
+  const dim = (a, t, sub) => { box(0, 0, C.W, C.H, `rgba(4,4,16,${a})`); card(252, 108 + sub.length * 40);
+    g.save(); g.shadowColor = '#9a7cff'; g.shadowBlur = 16; txt(t, 640, 300, 36, '#fff', 'center', true); g.restore();
+    sub.forEach((l, i) => txt(l, 640, 360 + i * 40, i ? 22 : 24, i ? '#d6d8ff' : '#fff', 'center')); };
+  if (s.over) {
+    const res = net ? (net.end || (s.result === 'draw' ? '무승부' : s.result === net.side ? '승리!' : '패배')) : s.result === 'draw' ? '무승부' : s.result.toUpperCase() + ' 승리';
+    const rc = !net && NEON[s.result] ? NEON[s.result].c : '#9a7cff';
+    box(0, 0, C.W, C.H, 'rgba(4,4,16,.35)'); box(0, 290, C.W, 120, 'rgba(10,8,30,.88)');
+    box(0, 290, C.W, 2, rc); box(0, 408, C.W, 2, rc);
+    g.save(); g.shadowColor = rc; g.shadowBlur = 20; txt(res, 640, 337, 40, '#fff', 'center', true); g.restore();
+    txt(net ? 'Enter: 나가기 (모드 선택)' : 'Enter: 다시 시작 (모드 선택)', 640, 385, 18, '#d6d8ff', 'center');
+  }
   if (net && net.phase === 'play') {
     txt(`핑 ${Math.round(net.cl.rtt)}ms · 입력 지연 ${net.ls.delay}틱${net.warn ? '' : ''}`, 640, 76, 13, net.cl.rtt > 150 ? '#f66' : '#7c7', 'center');
     if (net.warn) txt(net.warn, 640, 96, 16, '#f66', 'center', true);
@@ -425,39 +508,60 @@ const ICONS = {
   S07: '183C66C3183C66C3', S08: '3C42818181E1423C', S09: '185A3CE7E73C5A18', S10: '18DB7E3C3C7EDB18', S11: 'FC849F91F1111F00', S12: '7EFFFFFF7E7E3C18', S13: '3C7EFFFFFF7E3C18',
   T01: '18183C7E7E3C007E', T02: '10307FFF7F301000', T03: '6699996666999966', T04: '8142241818244281', T05: '3C6291898583423C', T06: '3C4E8F8F8F8F4E3C', T07: '7E0101012161FF60', T08: '0818103020301808',
 };
-function icon(id, cx, cy, px) {
-  const h = ICONS[id]; if (!h) return;
-  for (let r = 0; r < 8; r++) { const b = parseInt(h.substr(r * 2, 2), 16); for (let c = 0; c < 8; c++) if (b & (128 >> c)) box(cx + (c - 4) * px, cy + (r - 4) * px, px, px, 'rgba(255,255,255,.16)'); }
-}
-
 const SLOTS = C.HAND + 1; // 핸드 6칸 + 다음 카드 칸
+function drawCard(x, y, w, h, c, o = {}) { // 네온 카드 한 장: 종류색 배경 + 발광 아이콘 + 코스트 배지 + 하단 이름띠
+  const K = KSTY[c.kind];
+  g.save(); rr(g, x, y, w, h, 8); g.clip();
+  const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, K.bg[0]); gr.addColorStop(1, K.bg[1]); g.fillStyle = gr; g.fillRect(x, y, w, h);
+  g.drawImage(iconImg(c.id, c.kind), x + w / 2 - 30, y + 2);
+  g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x, y + h - 20, w, 20);
+  g.restore();
+  txt(c.name + (c.exhaust ? '※' : ''), x + w / 2, y + h - 10, 14, '#fff', 'center', true, w - 8);
+  rr(g, x + 1, y + 1, w - 2, h - 2, 8); g.strokeStyle = K.edge; g.lineWidth = 2; g.stroke();
+  g.beginPath(); g.arc(x + 12, y + 12, 10, 0, 7); g.fillStyle = '#0c0e22'; g.fill(); g.strokeStyle = K.badge; g.lineWidth = 2.5; g.stroke(); // 코스트 배지
+  txt(String(c.cost), x + 12, y + 13, 14, '#fff', 'center', true);
+  if (o.dim) { rr(g, x, y, w, h, 8); g.fillStyle = 'rgba(8,8,20,.6)'; g.fill(); }
+}
 function hand(p, k, x0, hidden) { // hidden: 온라인 상대 손패(장수만 보이고 내용·덱 정보는 가림)
-  const Wc = 84, G = 4, Y = 602, H = 72, full = SLOTS * (Wc + G) - G;
-  box(x0, 572, full, 26, '#1a1d2e'); const mg = g.createLinearGradient(0, 572, 0, 598); mg.addColorStop(0, '#6fd0ff'); mg.addColorStop(1, '#2468b8');
-  g.fillStyle = mg; g.fillRect(x0, 572, full * p.mana / C.MANA_MAX, 26);
-  for (let i = 1; i < C.MANA_MAX; i++) box(x0 + full * i / C.MANA_MAX, 572, 1, 26, 'rgba(0,0,0,.45)'); // 마나 1칸 눈금
-  txt(hidden ? `마나 ${p.mana.toFixed(1)}/${C.MANA_MAX}  손패 ${p.hand.length}장` : `마나 ${p.mana.toFixed(1)}/${C.MANA_MAX}  덱 ${p.deck.length} 무덤 ${p.grave.length}${p.pend > 0 ? ' 드로보류 ' + p.pend : ''}  재구성(${label(k.redraw)}) ${Sim.redrawCost(p)}`, x0 + 6, 585, 14, '#fff');
+  const Wc = 84, G = 4, Y = 606, H = 68, full = SLOTS * (Wc + G) - G, N = NEON[p.id];
+  // 마나 줄: 물방울 + 수치 + 9칸 세그먼트 + 덱/무덤/재구성
+  const my = 584; g.fillStyle = N.mana[1]; g.beginPath(); g.moveTo(x0 + 9, my - 9); g.bezierCurveTo(x0 + 16, my - 1, x0 + 16, my + 7, x0 + 9, my + 7); g.bezierCurveTo(x0 + 2, my + 7, x0 + 2, my - 1, x0 + 9, my - 9); g.fill();
+  txt(`마나 ${p.mana.toFixed(1)} / ${C.MANA_MAX}`, x0 + 22, my, 15, '#fff', 'left', true);
+  const bx = x0 + 128, bw = 200, sg = 3, sw = (bw - sg * (C.MANA_MAX - 1)) / C.MANA_MAX;
+  g.save(); const mg = g.createLinearGradient(0, my - 7, 0, my + 7); mg.addColorStop(0, N.mana[0]); mg.addColorStop(1, N.mana[1]);
+  for (let i = 0; i < C.MANA_MAX; i++) {
+    const sx = bx + i * (sw + sg), f = Math.max(0, Math.min(1, p.mana - i));
+    g.shadowBlur = 0; rr(g, sx, my - 7, sw, 14, 4); g.fillStyle = 'rgba(255,255,255,.08)'; g.fill();
+    if (f > 0) { g.shadowColor = N.mana[1]; g.shadowBlur = 8; rr(g, sx, my - 7, Math.max(4, sw * f), 14, 4); g.fillStyle = mg; g.globalAlpha = f < 1 ? .55 : 1; g.fill(); g.globalAlpha = 1; }
+  }
+  g.restore();
+  box(bx + bw + 10, my - 9, 1, 18, 'rgba(255,255,255,.25)');
+  const sx = bx + bw + 20, smax = x0 + full - sx - 2;
+  txt(hidden ? `손패 ${p.hand.length}장` : `덱 ${p.deck.length}  │  무덤 ${p.grave.length}${p.pend > 0 ? '  │  드로보류 ' + p.pend : ''}  │  재구성(${label(k.redraw)}) ${Sim.redrawCost(p)}`, sx, my, 14, '#dfe3ff', 'left', false, smax);
   const sel = hidden ? -1 : Math.min(p.sel, p.hand.length - 1);
+  const empty = (x, y, w, h) => { rr(g, x, y, w, h, 8); g.fillStyle = 'rgba(30,34,60,.7)'; g.fill(); g.strokeStyle = 'rgba(120,130,180,.35)'; g.lineWidth = 1.5; g.stroke(); };
   { // 7번째 칸 = 다음에 뽑을 카드 미리보기 (온라인 상대 손패는 가림)
     const x = x0 + C.HAND * (Wc + G), nid = p.deck.length ? p.deck[p.deck.length - 1] : null, c = !hidden && nid ? Sim.Cards[nid] : null;
-    box(x, Y, Wc, H, '#161a28'); box(x, Y, Wc, 2, '#445'); box(x, Y + H - 2, Wc, 2, '#445'); box(x, Y, 2, H, '#445'); box(x + Wc - 2, Y, 2, H, '#445');
-    if (c) { box(x + 2, Y + 2, Wc - 4, H - 4, KIND[c.kind]); icon(c.id, x + Wc / 2, Y + H / 2, 8); txt(c.name + (c.exhaust ? '※' : ''), x + Wc / 2, Y + 48, 16, '#fff', 'center'); txt(String(c.cost), x + 6, Y + 14, 15, '#6bd6ff'); }
-    else txt(hidden ? '?' : nid ? '' : '덱 없음', x + Wc / 2, Y + H / 2 + 6, hidden ? 28 : 14, '#667', 'center');
-    txt('다음', x + Wc - 4, Y + 12, 11, '#aaa', 'right');
+    if (c) { g.globalAlpha = .85; drawCard(x, Y, Wc, H, c); g.globalAlpha = 1; }
+    else { empty(x, Y, Wc, H); txt(hidden ? '?' : nid ? '' : '덱 없음', x + Wc / 2, Y + H / 2 + 4, hidden ? 28 : 13, '#7a80a8', 'center'); }
+    rr(g, x + Wc - 30, Y + 3, 27, 14, 7); g.fillStyle = 'rgba(0,0,0,.6)'; g.fill(); txt('다음', x + Wc - 16.5, Y + 10, 10, '#e6e8ff', 'center', true);
   }
   for (let i = 0; i < C.HAND; i++) {
     const x = x0 + i * (Wc + G), back = hidden && i < p.hand.length, c = !hidden && i < p.hand.length ? Sim.Cards[p.hand[i]] : null, dim = c && p.mana < c.cost;
-    box(x, Y, Wc, H, back ? '#2b3046' : !c ? '#222' : dim ? '#383838' : KIND[c.kind]);
-    if (back) txt('?', x + Wc / 2, Y + H / 2, 28, '#667', 'center');
-    if (c) icon(c.id, x + Wc / 2, Y + H / 2, 8);
-    const bc = i === sel ? (p.fail > 0 ? '#f33' : '#ff0') : '#555';
-    box(x, Y, Wc, 2, bc); box(x, Y + H - 2, Wc, 2, bc); box(x, Y, 2, H, bc); box(x + Wc - 2, Y, 2, H, bc);
-    if (c) { txt(c.name + (c.exhaust ? '※' : ''), x + Wc / 2, Y + 48, 16, dim ? '#999' : '#fff', 'center'); txt(String(c.cost), x + 6, Y + 14, 15, dim ? '#999' : '#6bd6ff'); }
-    if (!hidden) txt(label(k.slots[i]), x + Wc - 4, Y + 12, 11, '#aaa', 'right');
+    if (c) drawCard(x, Y, Wc, H, c, { dim });
+    else if (back) { rr(g, x, Y, Wc, H, 8); g.fillStyle = `rgba(${N.rgb},.18)`; g.fill(); g.strokeStyle = N.c; g.lineWidth = 1.5; g.stroke(); txt('?', x + Wc / 2, Y + H / 2, 28, N.core, 'center', true); }
+    else empty(x, Y, Wc, H);
+    if (i === sel) { const bc = p.fail > 0 ? '#ff3b3b' : '#ffd84a'; g.save(); rr(g, x - 1, Y - 1, Wc + 2, H + 2, 9); g.shadowColor = bc; g.shadowBlur = 14; g.strokeStyle = bc; g.lineWidth = 3; g.stroke(); g.restore(); }
+    if (!hidden) { rr(g, x + Wc - 18, Y + 3, 15, 14, 4); g.fillStyle = 'rgba(0,0,0,.55)'; g.fill(); txt(label(k.slots[i]), x + Wc - 10.5, Y + 10, 10, '#e6e8ff', 'center', true); }
   }
-  if (sel >= 0 && sel < p.hand.length) { // 선택 카드 설명(2줄 줄바꿈)
-    const c = Sim.Cards[p.hand[sel]], t = `${c.name}: ${c.kind === 'trap' ? '함정: ' : ''}${c.fx}`, per = 36;
-    for (let i = 0; i < 3 && i * per < t.length; i++) txt(t.slice(i * per, (i + 1) * per), x0, Y + H + 14 + i * 16, 13, '#ddd');
+  if (sel >= 0 && sel < p.hand.length) { // 선택 카드 설명: (i) 아이콘 + 폭에 맞춰 줄바꿈(최대 2줄, 넘치면 3줄로 작게)
+    const c = Sim.Cards[p.hand[sel]], t = `${c.name}: ${c.kind === 'trap' ? '함정: ' : ''}${c.fx}`, tx = x0 + 24, tw = full - 30;
+    g.beginPath(); g.arc(x0 + 10, 698, 8, 0, 7); g.strokeStyle = '#e6e8ff'; g.lineWidth = 1.5; g.stroke(); txt('i', x0 + 10, 698.5, 11, '#e6e8ff', 'center', true);
+    const wrap = sz => { g.font = sz + 'px "Malgun Gothic", sans-serif'; const L = []; let cur = '';
+      for (const ch of t) { if (g.measureText(cur + ch).width > tw) { L.push(cur); cur = ch; } else cur += ch; } if (cur) L.push(cur); return L; };
+    let sz = 14, L = wrap(sz); if (L.length > 2) { sz = 11.5; L = wrap(sz); }
+    const lh = sz + 2, y0 = 698 - (Math.min(L.length, 3) - 1) * lh / 2;
+    L.slice(0, 3).forEach((l, i) => txt(l, tx, y0 + i * lh, sz, '#eef0ff'));
   }
 }
 
