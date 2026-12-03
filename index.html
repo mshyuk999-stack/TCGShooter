@@ -33,7 +33,7 @@
 <div id="deck">
   <div class="bar"><b style="font-size:20px">덱 편성</b><span id="d_who"></span><span class="cnt" id="d_cnt"></span>
     <span id="d_kind"></span><button id="d_rand">랜덤</button><button id="d_clr">비우기</button><span style="flex:1"></span>
-    <button id="d_back">← 뒤로 (Esc)</button><button id="d_go">게임 시작</button></div>
+    <button id="d_back">← 뒤로 (Esc)</button><button id="d_go">게임 시작 (↵)</button></div>
   <div class="grid" id="d_grid"></div>
 </div>
 <style>
@@ -98,10 +98,19 @@ const SFX = { atk: () => beep(520, 180, 0.12), skill: () => beep(400, 800, 0.15,
   over: () => { beep(440, 220, 0.6, 'sine', 0.1); beep(330, 110, 0.8, 'sine', 0.1); } };
 const held = new Set(), pressed = new Set(), actQ = []; // actQ: 온라인용 슬롯/재구성 키 입력 큐(틱이 소비할 때까지 보관)
 const norm = c => c.replace('Numpad', 'Digit');
+document.getElementById('cv').addEventListener('click', e => { // 모드/난이도 메뉴 클릭 = 해당 숫자키(Esc 줄 포함)
+  if (!menu || building) return;
+  const r = e.target.getBoundingClientRect(), k = Math.min(r.width / C.W, r.height / C.H); // object-fit:contain 여백 보정
+  const x = (e.clientX - r.left - (r.width - C.W * k) / 2) / k, y = (e.clientY - r.top - (r.height - C.H * k) / 2) / k;
+  const i = Math.floor((y - 340) / 40);
+  if (Math.abs(x - 640) > 220 || i < 0 || i > (lvPick ? 3 : 2)) return;
+  pressed.add(lvPick && i === 3 ? 'Escape' : 'Digit' + (i + 1));
+});
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') { if (e.code === 'Escape') e.target.blur(); return; } // 방 코드 입력 중엔 게임 키로 처리하지 않음
   const c = norm(e.code);
   initAudio();
+  if (building && c === 'Enter') { e.preventDefault(); if (!e.repeat && !$('d_go').disabled) $('d_go').click(); return; } // 덱 편성 화면: Enter=시작(포커스된 버튼의 기본 클릭 방지)
   if (!e.repeat && actQ.length < 16 && (c === KEYS.p1.redraw || c === KEYS.p1.med || KEYS.p1.slots.includes(c))) actQ.push(c);
   if (c === 'Backquote') { e.preventDefault(); if (!e.repeat) toggleCheat(); return; }
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Slash', 'Space'].includes(c)) e.preventDefault();
@@ -149,7 +158,7 @@ function saveLastDecks() {
 }
 function renderDeck() {
   const solo = vsAI || netMode, d = decks[who], ok = decks.p1.length === DECK_SIZE && (solo || decks.p2.length === DECK_SIZE);
-  $('d_go').textContent = netMode ? '다음: 온라인 매칭' : '게임 시작';
+  $('d_go').textContent = netMode ? '다음: 온라인 매칭 (↵)' : '게임 시작 (↵)';
   $('d_who').innerHTML = solo ? (netMode ? '내 덱' : 'P1') : ['p1', 'p2'].map(p => `<button data-w="${p}" class="${p === who ? 'on' : ''}">${p.toUpperCase()} (${decks[p].length})</button>`).join('');
   $('d_cnt').textContent = `${d.length} / ${DECK_SIZE}`; $('d_cnt').className = 'cnt' + (d.length === DECK_SIZE ? ' full' : '');
   $('d_kind').innerHTML = Object.keys(KNAME).map(k => `<button data-k="${k}" class="${k === kindF ? 'on' : ''}">${KNAME[k]}</button>`).join('');
