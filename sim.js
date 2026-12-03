@@ -256,7 +256,7 @@
         const d = -dirOf(p), orig = s.cur; s.cur = ++s.ser;
         s.cuts.set(s.cur, { x: C.W / 2, d });
         if (s.half.has(orig)) s.half.set(s.cur, 0);
-        fire(s, id, { id: p.id, dirV: d, x: o.id === 'p1' ? 20 : C.W - 20, y: p.y }, m, inp, twice);
+        fire(s, id, { id: p.id, dirV: d, x: o.id === 'p1' ? 20 : C.W - 20, y: p.y }, m, inp, false); // 강화는 정방향만 2배, 복사본(반대방향)은 1배
       }
     }
     s.cur = 0;
