@@ -48,22 +48,20 @@
   #net button:hover:not(:disabled) { border-color:#9a8cff; box-shadow:0 0 8px #7a6cff99 }
   #net button.big { padding:12px 18px; font-size:16px; background:linear-gradient(#3a2a8a,#1e1650); border-color:#9a8cff }
   #net button:disabled { opacity:.35; cursor:default }
-  #net button.on { background:linear-gradient(#ff4fa8,#c0307e); border-color:#ffd6ec; box-shadow:0 0 12px #ff4fa8aa }
   #net .state { font-size:13px; padding:3px 10px; border-radius:12px; background:#3a2020; color:#ffb0b0 } #net .state.ok { background:#1d3a28; color:#a8f0c0 }
   #n_msg { min-height:26px; color:#8cf; font-size:17px; text-align:center } #n_info { font-size:12px; color:#889 }
   #n_code { text-transform:uppercase; text-align:center; width:90px; font-size:18px; letter-spacing:3px }
 </style>
 <div id="net">
   <b style="font-size:24px">온라인 대전</b>
-  <div class="row"><button id="n_m1" class="big on">1 : 1 대전</button><button id="n_m2" class="big">2 : 2 팀전 (P1·P2 vs P3·P4)</button></div>
   <div class="box">
     <h3>⚡ 랜덤 매칭 <span id="n_state" class="state">준비 중…</span></h3>
-    <p class="sub" id="n_qdesc"></p>
+    <p class="sub">같은 시간에 매칭을 누른 아무나와 자동으로 연결됩니다. 상대가 올 때까지 이 화면에서 기다리세요.</p>
     <div class="row"><button id="n_quick" class="big">⚡ 랜덤 매칭 시작</button></div>
   </div>
   <div class="box">
     <h3>🏠 친구와 하기 (방 코드)</h3>
-    <p class="sub" id="n_hdesc"></p>
+    <p class="sub">한 사람이 <b>방 만들기</b>를 눌러 4글자 코드를 받아 친구에게 알려줍니다. 친구는 아래 칸에 코드를 입력하고 <b>참가</b>를 누르세요.</p>
     <div class="row"><button id="n_host" class="big">🏠 방 만들기</button><span style="color:#778">또는</span>
       <input id="n_code" size="5" maxlength="4" placeholder="코드"><button id="n_join" class="big">참가</button></div>
   </div>
@@ -183,22 +181,18 @@ const KSTY = { atk: { bg: ['#6a1236', '#2c0718'], edge: '#ff5a86', glow: '#ff7a5
 // ── 온라인 대전: PeerJS 공개 중계로 상대를 찾고 PC끼리 WebRTC 직접 통신(net.js Client) + 결정적 락스텝. 두 PC가 같은 시드·같은 입력으로 각자 Sim을 돌린다 ──
 // net = { cl, conn, phase:'lobby'|'wait'|'deck'|'play', mine, theirs, side, seed, ls, ask, end, warn, rtts }
 let net = null;
-const MODE_TXT = { 1: ['같은 시간에 매칭을 누른 아무나와 자동으로 연결됩니다. 상대가 올 때까지 이 화면에서 기다리세요.', '한 사람이 <b>방 만들기</b>를 눌러 4글자 코드를 받아 친구에게 알려줍니다. 친구는 아래 칸에 코드를 입력하고 <b>참가</b>를 누르세요.'],
-  2: ['같은 시간에 팀전 매칭을 누른 4명이 모이면 자동으로 시작합니다. 팀(P1·P2 대 P3·P4)과 자리는 무작위로 정해집니다.', '한 사람이 <b>방 만들기</b>로 코드를 받아 친구 3명에게 알립니다. 입장 순서대로 방장=P1, 다음=P2 (같은 팀), 그다음 P3·P4가 상대 팀이 됩니다. 4명이 모이면 자동 시작.'] };
-const ncl = () => net.mode === 2 ? (net.tcl || (net.tcl = new Net.TeamClient({ msg: onNetMsg, pong: cl => onPong(cl) }))) : net.cl; // 모드에 맞는 연결 객체
-function setMode(m) { net.mode = m; $('n_m1').classList.toggle('on', m === 1); $('n_m2').classList.toggle('on', m === 2); $('n_qdesc').innerHTML = MODE_TXT[m][0]; $('n_hdesc').innerHTML = MODE_TXT[m][1]; }
 const setMsg = t => { $('n_msg').textContent = t; };
 function refreshNet() {
   const on = net && net.conn, idle = on && net.phase === 'lobby';
-  for (const id of ['n_quick', 'n_host', 'n_join', 'n_m1', 'n_m2']) $(id).disabled = !idle;
+  for (const id of ['n_quick', 'n_host', 'n_join']) $(id).disabled = !idle;
   $('n_cancel').disabled = !(on && net.phase === 'wait');
   const st = $('n_state'); st.className = 'state' + (on ? ' ok' : ''); st.textContent = on ? '준비 완료 ✔' : (net && net.connecting ? '준비 중…' : '준비 안 됨');
   $('n_conn').style.display = (!on && net && !net.connecting) ? '' : 'none';
 }
 function openLobby() {
   building = false; dk.style.display = 'none'; $('net').style.display = 'flex';
-  net = { phase: 'lobby', mine: decks.p1.slice(), conn: false, rtts: [], mode: 1 };
-  setMode(1); refreshNet(); netConnect();
+  net = { phase: 'lobby', mine: decks.p1.slice(), conn: false, rtts: [] };
+  refreshNet(); netConnect();
 }
 function netConnect() {
   if (net.cl) net.cl.close();
@@ -215,35 +209,20 @@ function netConnect() {
   } catch { net.connecting = false; setMsg('매칭을 시작하지 못했습니다'); refreshNet(); }
 }
 function onPong(cl) {
-  const w = net.mode === 2 ? ((cl.rtt || 0) + (cl.mr || 0)) / 2 : cl.rtt; // 2:2는 손님→방장→손님 경로: (내 rtt + 가장 느린 rtt)/2가 입력이 가장 느린 사람에게 닿는 시간
-  net.rtts.push(w); if (net.rtts.length > 3) net.rtts.shift();
-  const v = Math.max(...net.rtts), tk = net.mode === 2 ? Math.max(6, Math.min(24, Math.ceil(1.5 * v / (Net.STEP * 1000)) + 3)) : Math.max(4, Math.min(18, Math.ceil(v / (Net.STEP * 1000)) + 2));
-  if (net.ls) net.ls.delay = tk; // 지연이 크면 입력 버퍼(틱)를 늘림
-  $('n_info').textContent = net.mode === 2 ? `가장 느린 연결 지연 약 ${Math.round(Math.max(cl.rtt || 0, cl.mr || 0))}ms` : `상대와의 연결 지연 ${Math.round(cl.rtt)}ms`;
+  net.rtts.push(cl.rtt); if (net.rtts.length > 3) net.rtts.shift();
+  if (net.ls) net.ls.delay = Math.max(4, Math.min(18, Math.ceil(Math.max(...net.rtts) / (Net.STEP * 1000)) + 2)); // 지연이 크면 입력 버퍼(틱)를 늘림
+  $('n_info').textContent = `상대와의 연결 지연 ${Math.round(cl.rtt)}ms`;
 }
 const validDeck = d => Array.isArray(d) && d.length === DECK_SIZE && new Set(d).size === d.length && d.every(id => typeof id === 'string' && Sim.Cards[id]);
 function onNetMsg(m) {
   if (m.t === 'room') { net.phase = 'wait'; setMsg(`방이 만들어졌어요! 방 코드 [ ${m.code} ] — 친구에게 이 코드를 알려주고, 친구가 "코드" 칸에 입력해 참가하면 자동으로 시작합니다`); refreshNet(); }
   else if (m.t === 'err') { if (net.phase === 'wait') net.phase = 'lobby'; setMsg(m.msg); refreshNet(); }
-  else if (m.t === 'lobby') { net.phase = 'wait'; setMsg(`팀전 참가자를 모으는 중… ${m.n} / 4 명`); refreshNet(); }
-  else if (m.t === 'match' && net.mode === 2) { // 2:2: 슬롯 0,1 = P1·P2(왼쪽 팀), 2,3 = P3·P4(오른쪽 팀)
-    if (!Number.isInteger(m.slot) || m.slot < 0 || m.slot > 3) return;
-    net.n = 4; net.slot = m.slot; net.side = m.slot < 2 ? 'p1' : 'p2'; net.seed = m.seed; net.phase = 'deck'; net.decks = [null, null, null, null]; net.decks[m.slot] = net.mine; net.early = [];
-    setMsg(`매칭 성공! 당신은 P${m.slot + 1} (${m.slot < 2 ? 'P1·P2' : 'P3·P4'} 팀) — 덱 확인 중…`); refreshNet(); ncl().send({ t: 'deck', s: m.slot, deck: net.mine });
-  }
-  else if (m.t === 'match') { net.n = 2; net.side = m.side; net.slot = m.side === 'p1' ? 0 : 1; net.seed = m.seed; net.phase = 'deck'; net.theirs = null; net.early = []; setMsg(`매칭 성공! 상대(${m.side === 'p1' ? 'P2' : 'P1'}) 덱 확인 중…`); refreshNet(); net.cl.send({ t: 'deck', deck: net.mine }); }
-  else if (m.t === 'deck' && net.mode === 2) {
-    if (net.phase !== 'deck' || !net.decks) return;
-    if (!validDeck(m.deck) || !Number.isInteger(m.s) || m.s < 0 || m.s > 3 || m.s === net.slot) { ncl().send({ t: 'leave' }); net.phase = 'lobby'; setMsg('참가자 덱이 올바르지 않아 취소했습니다'); refreshNet(); return; }
-    net.decks[m.s] = m.deck; if (net.decks.every(Boolean)) startOnline();
-  }
+  else if (m.t === 'match') { net.side = m.side; net.seed = m.seed; net.phase = 'deck'; net.theirs = null; setMsg(`매칭 성공! 상대(${m.side === 'p1' ? 'P2' : 'P1'}) 덱 확인 중…`); refreshNet(); net.cl.send({ t: 'deck', deck: net.mine }); }
   else if (m.t === 'deck') { if (!validDeck(m.deck)) { net.cl.send({ t: 'leave' }); net.phase = 'lobby'; setMsg('상대 덱이 올바르지 않아 취소했습니다'); refreshNet(); } else { net.theirs = m.deck; startOnline(); } }
-  else if (m.t === 'in' || m.t === 'h') { if (net.ls) net.ls.recv(m); else if (net.early && net.early.length < 600) net.early.push(m); } // 아직 내 게임이 시작 전이면 보관했다가 시작할 때 넣는다
+  else if (m.t === 'in' || m.t === 'h') { if (net.ls) net.ls.recv(m); }
   else if (m.t === 'peer_left') {
-    if (net.phase === 'play') { if (!s.over) {
-      if (net.mode === 2) { const lt = Number.isInteger(m.s) && m.s > 1 ? 'p2' : 'p1'; s.result = lt === 'p1' ? 'p2' : 'p1'; endNet(lt === net.side ? '팀원이 나갔습니다 — 패배' : '상대가 나갔습니다 — 승리'); } // 2:2는 한 명이 나가면 락스텝이 멈추므로 종료, 나간 사람의 팀이 패배
-      else { s.result = net.side; endNet('상대가 나갔습니다 — 승리'); } } }
-    else { if (net.mode === 2) ncl().send({ t: 'cancel' }); net.phase = 'lobby'; setMsg(net.mode === 2 ? '참가자가 나가서 매칭이 취소되었습니다' : '상대가 나갔습니다'); refreshNet(); }
+    if (net.phase === 'play') { if (!s.over) { s.result = net.side; endNet('상대가 나갔습니다 — 승리'); } }
+    else { net.phase = 'lobby'; setMsg('상대가 나갔습니다'); refreshNet(); }
   }
 }
 const toInp = a => ({ dx: Math.sign(+a[0] || 0), dy: Math.sign(+a[1] || 0), sel: Number.isInteger(a[2]) && a[2] >= 0 && a[2] < C.HAND ? a[2] : -1, redraw: a[3] === 1 }); // 상대 입력은 검증 후 사용
@@ -254,16 +233,15 @@ function sampleOnline() { // 이번 틱 내 입력: 방향=눌린 상태, 슬롯
   return [(held.has(k.right) ? 1 : 0) - (held.has(k.left) ? 1 : 0), (held.has(k.down) ? 1 : 0) - (held.has(k.up) ? 1 : 0), sel, rd];
 }
 function startOnline() {
-  const four = net.n === 4, d = four ? { p1: net.decks[0], p2: net.decks[1], p3: net.decks[2], p4: net.decks[3] } : net.side === 'p1' ? { p1: net.mine, p2: net.theirs } : { p1: net.theirs, p2: net.mine };
-  s = Sim.makeState(d, { seed: net.seed, n: four ? 4 : undefined });
-  net.ls = new Net.Lockstep({ n: net.n, me: net.slot, send: o => ncl().send(o), sample: sampleOnline,
-    step: ins => Sim.step(s, Net.STEP, ...ins.map(toInp)), hash: () => Net.hashState(s),
+  const d = net.side === 'p1' ? { p1: net.mine, p2: net.theirs } : { p1: net.theirs, p2: net.mine };
+  s = Sim.makeState(d, { seed: net.seed });
+  net.ls = new Net.Lockstep({ side: net.side, send: o => net.cl.send(o), sample: sampleOnline,
+    step: (a, b) => Sim.step(s, Net.STEP, toInp(a), toInp(b)), hash: () => Net.hashState(s),
     onDesync: k => { net.warn = `동기 불일치 감지(틱 ${k}) — 결과가 서로 다를 수 있음`; }, onTimeout: () => endNet('상대 응답이 없습니다 — 연결 끊김') });
   net.ask = false; net.end = net.warn = null; net.phase = 'play'; menu = false; paused = false; actQ.length = 0; $('net').style.display = 'none';
-  for (const m of net.early || []) net.ls.recv(m); net.early = null; // 시작 전에 먼저 도착한 입력·해시
 }
 function endNet(text) { net.end = text; if (!s.over) { s.over = true; s.ev.push('over'); } if (!s.result) s.result = 'draw'; }
-function leaveNet() { for (const c of [net.cl, net.tcl]) if (c) { c.send({ t: 'leave' }); c.close(); } $('net').style.display = 'none'; net = null; menu = true; paused = false; s = Sim.makeState(); }
+function leaveNet() { if (net.cl) { net.cl.send({ t: 'leave' }); net.cl.close(); } $('net').style.display = 'none'; net = null; menu = true; paused = false; s = Sim.makeState(); }
 function netFrame(rawDt) {
   if (net.phase !== 'play') { actQ.length = 0; if (pressed.has('Escape')) leaveNet(); return; }
   if (s.over) { if (pressed.has('Enter')) leaveNet(); return; }
@@ -274,11 +252,10 @@ function netFrame(rawDt) {
 $('net').addEventListener('click', e => {
   const id = e.target.id; if (!net) return;
   if (id === 'n_conn') netConnect();
-  else if (id === 'n_m1' || id === 'n_m2') { if (net.phase === 'lobby') setMode(id === 'n_m1' ? 1 : 2); }
-  else if (id === 'n_quick') { ncl().send({ t: 'quick' }); net.phase = 'wait'; setMsg(net.mode === 2 ? '팀전 참가자를 찾는 중...' : '상대를 찾는 중...'); refreshNet(); }
-  else if (id === 'n_host') ncl().send({ t: 'host' });
-  else if (id === 'n_join') ncl().send({ t: 'join', code: $('n_code').value });
-  else if (id === 'n_cancel') { ncl().send({ t: 'cancel' }); net.phase = 'lobby'; setMsg('취소했습니다'); refreshNet(); }
+  else if (id === 'n_quick') { net.cl.send({ t: 'quick' }); net.phase = 'wait'; setMsg('상대를 찾는 중...'); refreshNet(); }
+  else if (id === 'n_host') net.cl.send({ t: 'host' });
+  else if (id === 'n_join') net.cl.send({ t: 'join', code: $('n_code').value });
+  else if (id === 'n_cancel') { net.cl.send({ t: 'cancel' }); net.phase = 'lobby'; setMsg('취소했습니다'); refreshNet(); }
   else if (id === 'n_back') leaveNet();
 });
 
@@ -429,21 +406,6 @@ function topInfo(p, right) { // 상단 패널 내용: P1 ♥♥♥ | 함정 ○�
   const tot = items.reduce((a, [w]) => a + w, 0); let x = right ? C.W - 28 - tot : 28;
   for (const [w, f] of items) { if (f) f(x); x += w; }
 }
-function topTeam(ps, right) { // 2:2 상단 패널: 한 팀 두 명을 반씩 나눠 (이름 ♥♥♥ 함정○○○). 탈락하면 회색 + 탈락 표시
-  const BW = 186, x0 = right ? C.W - 24 - 2 * BW : 24;
-  ps.forEach((p, i) => {
-    const bx = x0 + i * BW, dead = p.lives <= 0, mine = net && net.phase === 'play' && p.id === myP().id;
-    txt(p.id.toUpperCase(), bx, 30, 20, dead ? '#778' : mine ? '#ffd84a' : '#fff', 'left', true);
-    if (dead) txt('탈락', bx + 36, 30, 16, '#ff6a7d', 'left', true);
-    else {
-      for (let k = 0; k < C.LIVES; k++) heart(bx + 44 + k * 19, 30, 17, k < p.lives ? '#ff4d7d' : 'rgba(255,255,255,.14)');
-      for (let k = 0; k < C.TRAPS; k++) { g.beginPath(); g.arc(bx + 113 + k * 14, 30, 5, 0, 7); if (k < p.traps.length) { g.fillStyle = '#ffd84a'; g.fill(); } g.strokeStyle = '#e6e8ff'; g.lineWidth = 1.5; g.stroke(); }
-      if (p.freeze > 0) txt('빙결', bx + 152, 30, 13, '#8fe6ff', 'left', true);
-    }
-    if (i === 0) box(bx + BW - 8, 18, 1.5, 24, 'rgba(255,255,255,.3)');
-  });
-}
-const myP = () => s.players[net.slot]; // 온라인: 내 캐릭터
 let shake = 0;
 
 function draw() {
@@ -466,21 +428,19 @@ function draw() {
     g.shadowBlur = 0;
     if (hot) box(f.x, f.y + f.h * 0.3, f.w, f.h * 0.4, 'rgba(255,255,255,.9)');
   }
-  for (const p of s.players) {
-    if (p.lives <= 0) continue; // 탈락(2:2)
-    const R = C.PLAYER_R, col = COL[p.team][0], blink = p.inv > 0 && Math.floor(p.inv * 10) % 2 === 1;
+  for (const p of [s.p1, s.p2]) {
+    const R = C.PLAYER_R, col = COL[p.id][0], blink = p.inv > 0 && Math.floor(p.inv * 10) % 2 === 1;
     g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(p.x, p.y + 12, R + 3, (R + 3) * .45, 0, 0, 7); g.fill(); // 그림자
     g.save(); g.shadowColor = col; g.shadowBlur = 12; g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.ellipse(p.x, p.y + 10, R + 10, (R + 10) * .5, 0, 0, 7); g.stroke();
-    g.strokeStyle = COL[p.team][1]; g.lineWidth = 1; g.stroke(); g.restore(); // 발광 선택 링
+    g.strokeStyle = COL[p.id][1]; g.lineWidth = 1; g.stroke(); g.restore(); // 발광 선택 링
     if (!blink) {
-      const rg = g.createRadialGradient(p.x - 4, p.y - 5, 2, p.x, p.y, R); rg.addColorStop(0, '#fff'); rg.addColorStop(.35, COL[p.team][1]); rg.addColorStop(1, col);
+      const rg = g.createRadialGradient(p.x - 4, p.y - 5, 2, p.x, p.y, R); rg.addColorStop(0, '#fff'); rg.addColorStop(.35, COL[p.id][1]); rg.addColorStop(1, col);
       g.save(); g.shadowColor = col; g.shadowBlur = 16; g.fillStyle = rg; g.beginPath(); g.arc(p.x, p.y, R, 0, 7); g.fill(); g.restore();
       g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.2; g.beginPath(); g.arc(p.x, p.y, R, 0, 7); g.stroke();
       box(p.x + Sim.dirOf(p) * 8 - 3, p.y - 3, 6, 6, '#fff'); // 바라보는 방향 표시
     }
     for (let i = 0; i < C.LIVES; i++) { const x = p.x + (i - C.LIVES / 2) * 11; box(x - 1, p.y - R - 17, 10, 6, '#000'); box(x, p.y - R - 16, 8, 4, i < p.lives ? '#38e046' : '#2a2f2a'); } // 초록 체력바(생명 칸)
     if (p.freeze > 0) { g.fillStyle = 'rgba(140,220,255,.45)'; g.beginPath(); g.arc(p.x, p.y, R + 4, 0, 7); g.fill(); }
-    if (s.players.length > 2) { const mine = net && net.phase === 'play' && p.id === myP().id; txt(p.id.toUpperCase() + (mine ? ' ▼' : ''), p.x, p.y - R - 28, 14, mine ? '#ffd84a' : COL[p.team][1], 'center', true); } // 2:2: 이름표(내 캐릭터는 노란색)
   }
   g.globalCompositeOperation = 'lighter';
   for (const q of s.vfxs) { // 폭발 파편·링은 가산합성으로 번쩍이게
@@ -496,34 +456,25 @@ function draw() {
   g.drawImage(hudCv, 0, 0);
   g.save(); g.shadowColor = '#6aa8ff'; g.shadowBlur = 12;
   txt(`${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}`, 640, 30, 30, '#fff', 'center', true); g.restore();
-  const team4 = s.players.length > 2, playing = net && net.phase === 'play', shown = team4 && playing ? [myP(), s.players[myP().fi]] : s.players; // 2:2: 위 HUD엔 4명 모두, 버프 표시는 내 캐릭터와 맞은편 상대만
-  if (team4 && playing) { // 상단: P1,P2 VS P3,P4 (내 캐릭터는 노란색)
-    const nm = (p, c) => [p.id.toUpperCase(), p.id === myP().id ? '#ffd84a' : c], parts = [nm(s.p1, NEON.p1.core), ['·', '#9aa'], nm(s.p2, NEON.p1.core), ['   VS   ', '#fff'], nm(s.p3, NEON.p2.core), ['·', '#9aa'], nm(s.p4, NEON.p2.core)];
-    g.font = 'bold 17px "Malgun Gothic", sans-serif'; let x = 640 - parts.reduce((a, [t]) => a + g.measureText(t).width, 0) / 2;
-    for (const [t, c] of parts) { g.font = 'bold 17px "Malgun Gothic", sans-serif'; const w = g.measureText(t).width; txt(t, x, 63, 17, c, 'left', true); x += w; }
-  } else {
   if (net) txt('온라인 대전   Esc: 나가기   카드: 슬롯 키(1~7) 한 번=선택, 한 번 더=발동   재구성: 8', 640, 62, 13, '#7d84b8', 'center'); else
   txt('F2: ' + (vsAI ? 'AI 대전 · ' + Sim.LEVELS[lv].name : '로컬 2인') + '   Esc: 일시정지   카드: 슬롯 키 한 번=선택, 한 번 더=발동', 640, 62, 13, '#7d84b8', 'center');
   txt(net ? (net.side === 'p1' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: 방향키 (↑←↓→)', 20, 63, 13, '#c58ab0', 'left');
   txt(net ? (net.side === 'p2' ? '이동: 방향키 (↑←↓→)' : '상대') : '이동: ' + (vsAI ? 'AI' : 'WASD'), 1260, 63, 13, '#86b8cc', 'right');
-  }
-  if (team4) { topTeam([s.p1, s.p2], false); topTeam([s.p3, s.p4], true); } else { topInfo(s.p1, false); topInfo(s.p2, true); }
-  if (team4 && playing) txt('이동: 방향키 · 내 캐릭터 ' + myP().id.toUpperCase(), 20, 63, 13, '#c9c9a0', 'left');
-  for (const p of shown) {
-    let x = p.team === 'p1' ? 20 : 1260 - 80;
+  topInfo(s.p1, false); topInfo(s.p2, true);
+  for (const p of [s.p1, s.p2]) {
+    let x = p.id === 'p1' ? 20 : 1260 - 80;
     for (const [on, t, c] of [[p.boost, '강화', '#ff9e1a'], [p.copy, '복사', '#2ed4a8'], [p.ref > 0, '정제소 ' + Math.ceil(p.ref), '#4da6ff']]) if (on) {
       g.save(); rr(g, x, 74, 80, 22, 11); g.fillStyle = c; g.shadowColor = c; g.shadowBlur = 10; g.fill(); g.restore();
-      txt(t, x + 40, 85, 14, '#10101e', 'center', true); x += p.team === 'p1' ? 86 : -86;
+      txt(t, x + 40, 85, 14, '#10101e', 'center', true); x += p.id === 'p1' ? 86 : -86;
     }
-    const a = Sim.islandX(p.team); let k = 0;
+    const a = Sim.islandX(p.id); let k = 0;
     g.save(); g.shadowColor = '#b36bff'; g.shadowBlur = 10;
-    for (const n of s.notes.filter(n => n.victim === p.team).slice(-3)) txt(n.txt, (a[0] + a[1]) / 2, 130 + k++ * 32, 24, '#d6a8ff', 'center', true);
+    for (const n of s.notes.filter(n => n.victim === p.id).slice(-3)) txt(n.txt, (a[0] + a[1]) / 2, 130 + k++ * 32, 24, '#d6a8ff', 'center', true);
     g.restore();
   }
 
   // 하단 HUD: 마나·핸드
-  if (playing) { const me = myP(), op = s.players[me.fi]; hand(me, KEYS.p1, handX(me.team), false); hand(op, KEYS.p1, handX(op.team), true); } // 온라인: 내 손패는 내 쪽 아래, 반대쪽엔 맞은편 상대 1명(가림). 내 키는 항상 P1 키맵. 2:2에서 팀원·다른 상대 손패는 표시하지 않음
-  else { hand(s.p1, KEYS.p1, handX('p1'), !!net); hand(s.p2, net ? KEYS.p1 : KEYS.p2, handX('p2'), !!net); }
+  hand(s.p1, KEYS.p1, handX('p1'), net && net.side !== 'p1'); hand(s.p2, net ? KEYS.p1 : KEYS.p2, handX('p2'), net && net.side !== 'p2'); // 온라인: 내 키는 항상 P1 키맵, 상대 손패는 가림
 
   const card = (y, h) => { rr(g, 400, y, 480, h, 16); g.fillStyle = 'rgba(12,10,34,.94)'; g.fill(); neon(g, '#7a6cff', '#e4e0ff', 2.5, 18); };
   const dim = (a, t, sub) => { box(0, 0, C.W, C.H, `rgba(4,4,16,${a})`); card(252, 108 + sub.length * 40);
@@ -538,7 +489,7 @@ function draw() {
     txt(net ? 'Enter: 나가기 (모드 선택)' : 'Enter: 다시 시작 (모드 선택)', 640, 385, 18, '#d6d8ff', 'center');
   }
   if (net && net.phase === 'play') {
-    const rt = Math.max(ncl().rtt || 0, ncl().mr || 0); txt(`${team4 ? 'Esc: 나가기 · 슬롯 키 한 번=선택, 두 번=발동 · 재구성 8 · ' : ''}핑 ${Math.round(rt)}ms · 입력 지연 ${net.ls.delay}틱`, 640, team4 ? 82 : 76, 13, rt > 150 ? '#f66' : '#7c7', 'center');
+    txt(`핑 ${Math.round(net.cl.rtt)}ms · 입력 지연 ${net.ls.delay}틱${net.warn ? '' : ''}`, 640, 76, 13, net.cl.rtt > 150 ? '#f66' : '#7c7', 'center');
     if (net.warn) txt(net.warn, 640, 96, 16, '#f66', 'center', true);
     if (net.ls.waiting && net.ls.waitT > 0.3 && !s.over) txt('상대 입력 대기 중…', 640, 300, 28, '#fff', 'center', true);
     if (net.ask) dim(0.7, '경기를 나갈까요?', ['Enter: 나가기 (기권패)', 'Esc: 계속 (경기는 계속 진행 중)']);
@@ -572,7 +523,7 @@ function drawCard(x, y, w, h, c, o = {}) { // 네온 카드 한 장: 종류색 �
   if (o.dim) { rr(g, x, y, w, h, 8); g.fillStyle = 'rgba(8,8,20,.6)'; g.fill(); }
 }
 function hand(p, k, x0, hidden) { // hidden: 온라인 상대 손패(장수만 보이고 내용·덱 정보는 가림)
-  const Wc = 84, G = 4, Y = 606, H = 68, full = SLOTS * (Wc + G) - G, N = NEON[p.team];
+  const Wc = 84, G = 4, Y = 606, H = 68, full = SLOTS * (Wc + G) - G, N = NEON[p.id];
   // 마나 줄: 물방울 + 수치 + 9칸 세그먼트 + 덱/무덤/재구성
   const my = 584; g.fillStyle = N.mana[1]; g.beginPath(); g.moveTo(x0 + 9, my - 9); g.bezierCurveTo(x0 + 16, my - 1, x0 + 16, my + 7, x0 + 9, my + 7); g.bezierCurveTo(x0 + 2, my + 7, x0 + 2, my - 1, x0 + 9, my - 9); g.fill();
   txt(`마나 ${p.mana.toFixed(1)} / ${C.MANA_MAX}`, x0 + 22, my, 15, '#fff', 'left', true);
@@ -586,7 +537,7 @@ function hand(p, k, x0, hidden) { // hidden: 온라인 상대 손패(장수만 �
   g.restore();
   box(bx + bw + 10, my - 9, 1, 18, 'rgba(255,255,255,.25)');
   const sx = bx + bw + 20, smax = x0 + full - sx - 2;
-  txt(hidden ? `${p.id.toUpperCase()} 손패 ${p.hand.length}장` : `덱 ${p.deck.length}  │  무덤 ${p.grave.length}${p.pend > 0 ? '  │  드로보류 ' + p.pend : ''}  │  재구성(${label(k.redraw)}) ${Sim.redrawCost(p)}`, sx, my, 14, '#dfe3ff', 'left', false, smax);
+  txt(hidden ? `손패 ${p.hand.length}장` : `덱 ${p.deck.length}  │  무덤 ${p.grave.length}${p.pend > 0 ? '  │  드로보류 ' + p.pend : ''}  │  재구성(${label(k.redraw)}) ${Sim.redrawCost(p)}`, sx, my, 14, '#dfe3ff', 'left', false, smax);
   const sel = hidden ? -1 : Math.min(p.sel, p.hand.length - 1);
   const empty = (x, y, w, h) => { rr(g, x, y, w, h, 8); g.fillStyle = 'rgba(30,34,60,.7)'; g.fill(); g.strokeStyle = 'rgba(120,130,180,.35)'; g.lineWidth = 1.5; g.stroke(); };
   { // 7번째 칸 = 다음에 뽑을 카드 미리보기 (온라인 상대 손패는 가림)
