@@ -4,7 +4,7 @@
 //  - 가끔 상태 해시를 교환해 동기 어긋남(desync)을 감지한다.
 (function (root) {
   const STEP = 1 / 60, PRE = 5, HASH_EVERY = 120;
-  const NEUTRAL = () => [0, 0, -1, 0]; // [dx, dy, sel, redraw]
+  const NEUTRAL = () => [0, 0, -1, 0, 0]; // [dx, dy, sel, redraw, med]
 
   // cfg: { send(msg), sample()→[dx,dy,sel,redraw], step(inp1,inp2), hash()→int, side:'p1'|'p2', delay?, onDesync(tick), onTimeout() }
   class Lockstep {
@@ -48,7 +48,7 @@
   // 상태 해시: 게임에 영향을 주는 값만 정수로 섞는다
   function hashState(s) {
     let h = 2166136261 >>> 0; const mix = v => { h = Math.imul(h ^ (Math.round(v * 100) | 0), 16777619) >>> 0; };
-    for (const p of [s.p1, s.p2]) { mix(p.x); mix(p.y); mix(p.lives); mix(p.mana); mix(p.inv); mix(p.hand.length); mix(p.deck.length); mix(p.grave.length); mix(p.traps.length); mix(p.freeze); for (const c of p.hand) for (let i = 0; i < c.length; i++) mix(c.charCodeAt(i)); }
+    for (const p of [s.p1, s.p2]) { mix(p.x); mix(p.y); mix(p.lives); mix(p.mana); mix(p.inv); mix(p.hand.length); mix(p.deck.length); mix(p.grave.length); mix(p.traps.length); mix(p.freeze); mix(p.med); for (const c of p.hand) for (let i = 0; i < c.length; i++) mix(c.charCodeAt(i)); }
     mix(s.active); mix(s.spawned); mix(s.ser); mix(s.el); mix(s.t);
     for (const b of s.pool) if (b.active) { mix(b.x); mix(b.y); }
     return h >>> 0;

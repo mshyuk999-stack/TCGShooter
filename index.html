@@ -78,8 +78,8 @@ const C = Sim.C, cv = document.getElementById('cv'), g = cv.getContext('2d');
 
 // ── 키맵은 여기 한 곳. 키패드 숫자는 상단 숫자와 동일 처리(Numpad → Digit) ──
 const KEYS = {
-  p1: { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', slots: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'], redraw: 'Digit8' },
-  p2: { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', slots: ['KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma', 'Period', 'Slash'], redraw: 'KeyE' },
+  p1: { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', slots: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'], redraw: 'Digit8', med: 'Digit9' },
+  p2: { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', slots: ['KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma', 'Period', 'Slash'], redraw: 'KeyE', med: 'Slash' },
 };
 const LABEL = { Comma: ',', Period: '.', Slash: '/', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
 const label = k => LABEL[k] || k.replace('Digit', '').replace('Key', '');
@@ -102,7 +102,7 @@ addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') { if (e.code === 'Escape') e.target.blur(); return; } // 방 코드 입력 중엔 게임 키로 처리하지 않음
   const c = norm(e.code);
   initAudio();
-  if (!e.repeat && actQ.length < 16 && (c === KEYS.p1.redraw || KEYS.p1.slots.includes(c))) actQ.push(c);
+  if (!e.repeat && actQ.length < 16 && (c === KEYS.p1.redraw || c === KEYS.p1.med || KEYS.p1.slots.includes(c))) actQ.push(c);
   if (c === 'Backquote') { e.preventDefault(); if (!e.repeat) toggleCheat(); return; }
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Slash', 'Space'].includes(c)) e.preventDefault();
   if (!e.repeat) pressed.add(c);
@@ -116,6 +116,7 @@ function readInp(k) {
   inp.dx = (held.has(k.right) ? 1 : 0) - (held.has(k.left) ? 1 : 0);
   inp.dy = (held.has(k.down) ? 1 : 0) - (held.has(k.up) ? 1 : 0);
   inp.redraw = pressed.has(k.redraw);
+  inp.med = pressed.has(k.med);
   inp.sel = k.slots.findIndex(c => pressed.has(c));
   return inp;
 }
@@ -225,12 +226,12 @@ function onNetMsg(m) {
     else { net.phase = 'lobby'; setMsg('상대가 나갔습니다'); refreshNet(); }
   }
 }
-const toInp = a => ({ dx: Math.sign(+a[0] || 0), dy: Math.sign(+a[1] || 0), sel: Number.isInteger(a[2]) && a[2] >= 0 && a[2] < C.HAND ? a[2] : -1, redraw: a[3] === 1 }); // 상대 입력은 검증 후 사용
+const toInp = a => ({ dx: Math.sign(+a[0] || 0), dy: Math.sign(+a[1] || 0), sel: Number.isInteger(a[2]) && a[2] >= 0 && a[2] < C.HAND ? a[2] : -1, redraw: a[3] === 1, med: a[4] === 1 }); // 상대 입력은 검증 후 사용
 function sampleOnline() { // 이번 틱 내 입력: 방향=눌린 상태, 슬롯/재구성=큐에서 하나씩
-  const k = KEYS.p1; let sel = -1, rd = 0;
+  const k = KEYS.p1; let sel = -1, rd = 0, md = 0;
   for (let i = 0; i < actQ.length;) { const c = actQ[i], si = k.slots.indexOf(c);
-    if (si >= 0 && sel < 0) { sel = si; actQ.splice(i, 1); } else if (c === k.redraw && !rd) { rd = 1; actQ.splice(i, 1); } else i++; }
-  return [(held.has(k.right) ? 1 : 0) - (held.has(k.left) ? 1 : 0), (held.has(k.down) ? 1 : 0) - (held.has(k.up) ? 1 : 0), sel, rd];
+    if (si >= 0 && sel < 0) { sel = si; actQ.splice(i, 1); } else if (c === k.redraw && !rd) { rd = 1; actQ.splice(i, 1); } else if (c === k.med && !md) { md = 1; actQ.splice(i, 1); } else i++; }
+  return [(held.has(k.right) ? 1 : 0) - (held.has(k.left) ? 1 : 0), (held.has(k.down) ? 1 : 0) - (held.has(k.up) ? 1 : 0), sel, rd, md];
 }
 function startOnline() {
   const d = net.side === 'p1' ? { p1: net.mine, p2: net.theirs } : { p1: net.theirs, p2: net.mine };
@@ -405,6 +406,7 @@ function topInfo(p, right) { // 상단 패널 내용: P1 ♥♥♥ | 함정 ○�
     if (on) { g.save(); g.shadowColor = KSTY.trap.edge; g.shadowBlur = 10; g.fillStyle = KSTY.trap.edge; g.fill(); g.restore(); }
     g.strokeStyle = on ? '#ead8ff' : '#e6e8ff'; g.lineWidth = 1.8; g.stroke(); } }]);
   if (p.freeze > 0) items.push([8], [44, x => txt('빙결', x, 30, 17, '#8fe6ff', 'left', true)]);
+  if (p.med > 0) items.push([8], [44, x => txt('명상', x, 30, 17, '#b6f5a8', 'left', true)]);
   const tot = items.reduce((a, [w]) => a + w, 0); let x = right ? C.W - 28 - tot : 28;
   for (const [w, f] of items) { if (f) f(x); x += w; }
 }
@@ -443,6 +445,12 @@ function draw() {
     }
     for (let i = 0; i < C.LIVES; i++) { const x = p.x + (i - C.LIVES / 2) * 11; box(x - 1, p.y - R - 17, 10, 6, '#000'); box(x, p.y - R - 16, 8, 4, i < p.lives ? '#38e046' : '#2a2f2a'); } // 초록 체력바(생명 칸)
     if (p.freeze > 0) { g.fillStyle = 'rgba(140,220,255,.45)'; g.beginPath(); g.arc(p.x, p.y, R + 4, 0, 7); g.fill(); }
+    if (p.med > 0) { // 명상: 마나 빛알갱이가 몸으로 빨려 들어오는 연출(표시 전용, s.el 기반) + 남은 시간
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 8; i++) { const u = (s.el * 1.2 + i / 8) % 1, a = i * 2.4 + s.el, d = (R + 34) * (1 - u); g.globalAlpha = Math.sin(u * Math.PI); circle(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d * .7, 3.5, '#6fd8ff'); }
+      g.globalAlpha = .5 + .3 * Math.sin(s.el * 8); g.strokeStyle = '#6fd8ff'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, R + 8, 0, 7); g.stroke();
+      g.restore(); txt(p.med.toFixed(1), p.x, p.y - R - 30, 16, '#9fe8ff', 'center', true);
+    }
   }
   g.globalCompositeOperation = 'lighter';
   for (const q of s.vfxs) { // 폭발 파편·링은 가산합성으로 번쩍이게
@@ -458,10 +466,10 @@ function draw() {
   g.drawImage(hudCv, 0, 0);
   g.save(); g.shadowColor = '#6aa8ff'; g.shadowBlur = 12;
   txt(`${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}`, 640, 30, 30, '#fff', 'center', true); g.restore();
-  if (net) txt('온라인 대전   Esc: 나가기   카드: 슬롯 키(1~7) 한 번=선택, 한 번 더=발동   재구성: 8', 640, 62, 13, '#7d84b8', 'center'); else
+  if (net) txt('온라인 대전   Esc: 나가기   카드: 슬롯 키(1~7) 한 번=선택, 한 번 더=발동   재구성: 8   명상: 9', 640, 62, 13, '#7d84b8', 'center'); else
   txt('F2: ' + (vsAI ? 'AI 대전 · ' + Sim.LEVELS[lv].name : '로컬 2인') + '   Esc: 일시정지   카드: 슬롯 키 한 번=선택, 한 번 더=발동', 640, 62, 13, '#7d84b8', 'center');
-  txt(net ? (net.side === 'p1' ? '이동: 방향키 (↑←↓→)  카드: 1~7 · 8 재구성' : '상대') : '이동: 방향키 (↑←↓→)  카드: 1~7 · 8 재구성', 20, 63, 13, '#c58ab0', 'left');
-  txt(net ? (net.side === 'p2' ? '이동: 방향키 (↑←↓→)  카드: 1~7 · 8 재구성' : '상대') : '이동: ' + (vsAI ? 'AI' : 'WASD  카드: V B N M , . / · E 재구성'), 1260, 63, 13, '#86b8cc', 'right');
+  txt(net ? (net.side === 'p1' ? '이동: 방향키 (↑←↓→)  카드: 1~7 · 8 재구성 · 9 명상' : '상대') : '이동: 방향키 (↑←↓→)  카드: 1~7 · 8 재구성 · 9 명상', 20, 63, 13, '#c58ab0', 'left');
+  txt(net ? (net.side === 'p2' ? '이동: 방향키 (↑←↓→)  카드: 1~7 · 8 재구성 · 9 명상' : '상대') : '이동: ' + (vsAI ? 'AI' : 'WASD  카드: V B N M , . / · E 재구성 · / 명상'), 1260, 63, 13, '#86b8cc', 'right');
   topInfo(s.p1, false); topInfo(s.p2, true);
   for (const p of [s.p1, s.p2]) {
     let x = p.id === 'p1' ? 20 : 1260 - 80;

@@ -2,7 +2,7 @@
 // 브라우저: <script src="sim.js"> → 전역 Sim. Node: require('./sim.js').
 (function (root) {
   const C = { W: 1280, H: 720, TOP: 105, BOT: 525, ISLAND_W: 440, TIME: 180, INV: 2, PLAYER_R: 14, BULLET_R: 6, BIG_R: 18, MOVE: 260, DASH: 120, DASH_T: 0.3, INV_CARD: 4, REF_T: 70, REF_EVERY: 5,
-    LIVES: 3, MAX_BULLETS: 1000, MANA0: 3, MANA_MAX: 9, HAND: 6, START: 5, TRAPS: 3, RC: [2, 4, 6, 8, 9] };
+    LIVES: 3, MAX_BULLETS: 1000, MANA0: 3, MANA_MAX: 9, HAND: 6, START: 5, TRAPS: 3, RC: [2, 4, 6, 8, 9], MED_T: 3 };
   const Span = C.BOT - C.TOP, GAP = 70, PI = Math.PI;
   // 난수: 로컬은 Math.random. 온라인은 makeState(decks, seed)로 상태별 시드 PRNG(mulberry32)를 두고, makeState/step 진입 때 rand를 그 상태 것으로 맞춘다(두 PC가 같은 결과)
   let rand = Math.random;
@@ -53,7 +53,7 @@
     for (let i = C.MAX_BULLETS - 1; i >= 0; i--) s.free.push(i);
     const mk = id => {
       const a = islandX(id);
-      const p = { id, x: (a[0] + a[1]) / 2, y: (C.TOP + C.BOT) / 2, dirV: 0, lives: C.LIVES, pend: 0, rc: 0, sel: 0, inv: 0, mana: C.MANA0, freeze: 0, fail: 0, manaX: opts && opts.manaX && opts.manaX[id] || 1, boost: false, copy: false, ref: 0, refAcc: 0,
+      const p = { id, x: (a[0] + a[1]) / 2, y: (C.TOP + C.BOT) / 2, dirV: 0, lives: C.LIVES, pend: 0, rc: 0, sel: 0, inv: 0, mana: C.MANA0, freeze: 0, med: 0, fail: 0, manaX: opts && opts.manaX && opts.manaX[id] || 1, boost: false, copy: false, ref: 0, refAcc: 0,
         deck: (decks && decks[id] || Deck).slice(), hand: [], grave: [], gone: [], traps: [], dash: { t: 0, vx: 0, vy: 0 } };
       shuffle(p.deck);
       for (let i = 0; i < C.START; i++) draw1(p);
@@ -266,7 +266,7 @@
     return true;
   }
 
-  const newInp = () => ({ dx: 0, dy: 0, sel: -1, redraw: false });
+  const newInp = () => ({ dx: 0, dy: 0, sel: -1, redraw: false, med: false });
 
   function step(s, dt, inp1, inp2) {
     if (s.over) return;
@@ -282,11 +282,14 @@
       const ab = islandX(p.id), r = C.PLAYER_R, d = p.dash, il = Math.max(1, Math.hypot(inp.dx, inp.dy)); // 대각선도 같은 속도
       let vx = inp.dx / il * C.MOVE, vy = inp.dy / il * C.MOVE, mdt = dt;
       if (d.t > 0) { mdt = Math.min(dt, d.t); vx = d.vx; vy = d.vy; d.t -= mdt; } // 남은 시간만큼만 이동
+      if (inp.med && p.med <= 0) p.med = C.MED_T; // 명상: 3초간 제자리 + 마나 회복 2배(1분 이후 2배와 곱)
       if (p.freeze > 0) { vx = vy = 0; d.t = 0; p.freeze = Math.max(0, p.freeze - dt); }
+      if (p.med > 0) { vx = vy = 0; d.t = 0; }
       p.x = Math.min(ab[1] - r, Math.max(ab[0] + r, p.x + vx * mdt));
       p.y = Math.min(C.BOT - r, Math.max(C.TOP + r, p.y + vy * mdt));
       p.inv = Math.max(0, p.inv - dt);
-      p.mana = Math.min(C.MANA_MAX, p.mana + rate * p.manaX * dt);
+      p.mana = Math.min(C.MANA_MAX, p.mana + rate * p.manaX * (p.med > 0 ? 2 : 1) * dt);
+      p.med = Math.max(0, p.med - dt);
       if (p.ref > 0) { const u = Math.min(dt, p.ref); p.ref -= u; p.refAcc += u; for (; p.refAcc >= C.REF_EVERY; p.refAcc -= C.REF_EVERY) p.mana = Math.min(C.MANA_MAX, p.mana + 1); if (p.ref <= 0) p.refAcc = 0; }
       if (inp.sel >= C.HAND) inp.sel = -1; // 7번째 칸은 '다음 카드' 표시용 — 선택·발동 불가
       const again = inp.sel >= 0 && inp.sel === p.sel;
