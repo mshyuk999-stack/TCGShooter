@@ -4,6 +4,25 @@ Sim.init(fs.readFileSync('cards.csv', 'utf8'));
 const C = Sim.C, ids = Object.keys(Sim.Cards);
 assert.strictEqual(ids.length, 40, '카드 40장');
 
+// 튜토리얼을 오래 읽어도 제한 시간과 레이저 난이도는 그대로이고, 명상과 회피는 진행된다.
+{
+  const practice = Sim.makeState(null, { practice: true });
+  const tick = inp => Sim.step(practice, 1 / 60, inp, Sim.newInp());
+  for (let i = 0; i < (C.TIME + 1) * 60; i++) tick(Sim.newInp());
+  assert(!practice.over && practice.t === C.TIME);
+  practice.p1.mana = 0;
+  tick({ ...Sim.newInp(), med: true });
+  for (let i = 1; i < 60; i++) tick(Sim.newInp());
+  assert(Math.abs(practice.p1.mana - 1) < 1e-6, '연습 명상은 초당 마나 1 회복');
+  for (let i = 0; i < C.MED_T * 60; i++) tick(Sim.newInp());
+  assert.strictEqual(practice.p1.med, 0);
+  const opening = Sim.makeState();
+  for (const game of [opening, practice]) Sim.playFree(game, game.p2, 'A13', Sim.newInp());
+  assert.strictEqual(practice.fxs[0].h, opening.fxs[0].h, '레이저 너비 유지');
+  for (let i = 0; i < 130; i++) tick({ ...Sim.newInp(), dy: -1 });
+  assert(!practice.fxs.length && practice.p1.lives === C.LIVES, '레이저 회피');
+}
+
 // 카드 하나씩: 발동 후 5초 진행해도 예외 없고 탄 수는 상한 이하
 for (const id of ids) {
   const s = Sim.makeState();

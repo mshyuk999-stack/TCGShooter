@@ -103,8 +103,8 @@ document.getElementById('cv').addEventListener('click', e => { // 모드/난이�
   const r = e.target.getBoundingClientRect(), k = Math.min(r.width / C.W, r.height / C.H); // object-fit:contain 여백 보정
   const x = (e.clientX - r.left - (r.width - C.W * k) / 2) / k, y = (e.clientY - r.top - (r.height - C.H * k) / 2) / k;
   const i = Math.floor((y - 340) / 40);
-  if (Math.abs(x - 640) > 220 || i < 0 || i > (lvPick ? 3 : 2)) return;
-  pressed.add(lvPick && i === 3 ? 'Escape' : 'Digit' + (i + 1));
+  if (Math.abs(x - 640) > 220 || i < 0 || i > 3) return;
+  pressed.add(i === 3 ? (lvPick ? 'Escape' : 'Digit0') : 'Digit' + (i + 1));
 });
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') { if (e.code === 'Escape') e.target.blur(); return; } // 방 코드 입력 중엔 게임 키로 처리하지 않음
@@ -120,19 +120,28 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => held.delete(norm(e.code)));
 addEventListener('blur', () => held.clear());
 
-function readInp(k) {
+function readInp(k, alt) {
   const inp = Sim.newInp();
-  inp.dx = (held.has(k.right) ? 1 : 0) - (held.has(k.left) ? 1 : 0);
-  inp.dy = (held.has(k.down) ? 1 : 0) - (held.has(k.up) ? 1 : 0);
-  inp.redraw = pressed.has(k.redraw);
-  inp.med = pressed.has(k.med);
-  inp.sel = k.slots.findIndex(c => pressed.has(c));
+  // 같은 방향을 두 키로 눌러도 한 번만 반영하고, 반대 방향은 서로 상쇄한다.
+  const down = dir => held.has(k[dir]) || (!!alt && held.has(alt[dir]));
+  inp.dx = down('right') - down('left');
+  inp.dy = down('down') - down('up');
+  inp.redraw = pressed.has(k.redraw) || !!alt && pressed.has(alt.redraw);
+  inp.med = pressed.has(k.med) || !!alt && pressed.has(alt.med);
+  inp.sel = k.slots.findIndex((c, i) => pressed.has(c) || alt && pressed.has(alt.slots[i]));
   return inp;
 }
 
 let s = Sim.makeState(), vsAI = true, menu = true, paused = false, ai = Sim.newAi(), lv = 'normal', lvPick = false;
 const LV_KEYS = { Digit1: 'normal', Digit2: 'hard', Digit3: 'hell' }, lvOpt = () => vsAI ? { manaX: { p2: Sim.LEVELS[lv].mana } } : undefined;
-const start = () => { if (vsAI) decks.p2 = Sim.aiDeck(lv, DECK_SIZE); /* AI 덱은 난이도별로 AI가 직접 편성 */ menu = false; building = false; dk.style.display = 'none'; s = Sim.makeState(decks, lvOpt()); ai = Sim.newAi(lv); };
+function start(practice = false) {
+  if (vsAI) decks.p2 = Sim.aiDeck(lv, DECK_SIZE);
+  menu = false;
+  building = false;
+  dk.style.display = 'none';
+  s = Sim.makeState(decks, { ...lvOpt(), practice });
+  ai = Sim.newAi(lv);
+}
 
 // ── 덱 편성 화면(DESIGN §3): 전 카드 목록, 선택한 카드만 활성화, 스크롤. 마우스 조작 ──
 const DECK_SIZE = 10, dk = document.getElementById('deck'), $ = id => document.getElementById(id);
@@ -269,22 +278,108 @@ $('net').addEventListener('click', e => {
   else if (id === 'n_back') leaveNet();
 });
 
+// 튜토리얼은 덱 편성·저장을 거치지 않는다. 실전 전환 시 같은 추천 덱을 다시 섞는다.
+const STARTER_DECK = ['A04', 'A01', 'A07', 'S01', 'S02', 'A03', 'A05', 'A10', 'S05', 'T02'];
+let tutorial = null;
+function startTutorial() {
+  if (cheatOpen) toggleCheat();
+  vsAI = true;
+  lv = 'normal';
+  decks.p1 = STARTER_DECK.slice();
+  start(true);
+  // 실습 중에만 첫 손패와 드로 순서를 고정하고 선택을 비워 둔다.
+  s.p1.hand = STARTER_DECK.slice(0, C.START);
+  s.p1.deck = STARTER_DECK.slice(C.START).reverse();
+  s.p1.sel = -1;
+  tutorial = 'move';
+}
+
+function tutorialStep(dt) {
+  const p = s.p1;
+  if (tutorial === 'done') {
+    if (pressed.has('Enter')) { tutorial = null; start(); }
+    else if (pressed.has('KeyR')) { tutorial = null; menu = true; }
+    return;
+  }
+  // 실습은 현재 과제에 필요한 키만 받는다. AI 대신 정해진 시점에 레이저를 한 번 쏜다.
+  const inp = readInp(KEYS.p1, KEYS.p2);
+  if ((tutorial !== 'select' && tutorial !== 'fire') || inp.sel !== 0) inp.sel = -1;
+  inp.med = tutorial === 'meditate' && inp.med;
+  if ((tutorial === 'ready' || tutorial === 'retry') && pressed.has('Enter')) {
+    p.lives = C.LIVES;
+    p.inv = 0;
+    Sim.playFree(s, s.p2, 'A13', Sim.newInp());
+    tutorial = 'dodge';
+  }
+  Sim.step(s, dt, inp, Sim.newInp());
+  switch (tutorial) {
+    case 'move':
+      if (inp.dx || inp.dy) tutorial = 'select';
+      break;
+    case 'select':
+      if (p.sel === 0) tutorial = 'fire';
+      break;
+    case 'fire':
+      if (s.ev.includes('atk')) tutorial = 'meditate';
+      break;
+    case 'meditate':
+      if (p.med > 0) tutorial = 'recover';
+      break;
+    case 'recover':
+      if (p.med === 0) tutorial = 'ready';
+      break;
+    case 'dodge':
+      if (!s.fxs.length) tutorial = p.lives < C.LIVES ? 'retry' : 'done';
+      break;
+  }
+}
+
+const LESSONS = {
+  move: [1, '이동', '왼쪽의 분홍색 캐릭터가 나예요.', '내 진영 안에서 움직여 보세요.', 'W A S D   또는   방향키'],
+  select: [2, '카드 선택', '왼쪽 아래가 내 손패예요.', '첫 번째 카드 부채꼴을 선택하세요.', '1   또는   V  한 번'],
+  fire: [3, '카드 발동', '노란 테두리가 선택한 카드예요.', `같은 칸을 다시 눌러 마나 ${Sim.Cards.A04.cost}로 공격하세요.`, '1   또는   V  한 번 더'],
+  meditate: [4, '마나 회복', '카드 왼쪽 위 숫자만큼 마나가 들어요.', '명상으로 마나를 빠르게 채워 보세요.', '9   또는   /'],
+  recover: [4, '명상 중', `${C.MED_T}초 동안 움직일 수 없지만`, '마나가 평소보다 두 배 빨리 차요.', '왼쪽 아래 마나를 확인하세요'],
+  ready: [5, '레이저 회피', '내 위치에 빨간 경고가 나타날 거예요.', '위나 아래로 벗어나 빛이 꺼질 때까지 피하세요.', 'Enter   회피 연습 시작'],
+  dodge: [5, '레이저 회피', '광선에 닿으면 생명이 하나 줄어요.', '가까운 빈 공간으로 이동하세요!', 'W / S   또는   ↑ / ↓'],
+  retry: [5, '다시 도전', '레이저에 맞았어요. 생명을 회복해 드릴게요.', '경고가 뜨자마자 위나 아래로 움직이세요.', 'Enter   다시 도전'],
+  done: [5, '튜토리얼 완료!', '상대의 생명 3개를 먼저 없애면 승리해요.', '추천 덱으로 보통 AI와 대전해 보세요.', 'Enter   AI 대전     R   모드 선택'],
+};
+
+function drawTutorial() {
+  const [step, title, line1, line2, action] = LESSONS[tutorial];
+  const accent = tutorial === 'done' ? '#60ffd2' : '#aa9aff';
+  g.save();
+  rr(g, 462, 132, 356, 185, 16);
+  g.fillStyle = 'rgba(15,13,42,.97)'; g.fill();
+  neon(g, accent, '#e7e2ff', 2, 12);
+  for (let i = 0; i < 5; i++) box(484 + 64 * i, 151, 56, 4, i < step ? accent : '#383252');
+  txt(title, 640, 184, 24, '#fff', 'center', true);
+  txt(line1, 640, 219, 16, '#e1dfff', 'center', false, 326);
+  txt(line2, 640, 242, 16, '#e1dfff', 'center', false, 326);
+  rr(g, 484, 264, 312, 36, 9); g.fillStyle = '#302752'; g.fill();
+  txt(action, 640, 282, 17, '#fff', 'center', true, 296);
+  g.restore();
+}
+
 let last = performance.now();
 function frame(now) {
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
   if (net) netFrame(raw);
   else {
-  if (pressed.has('F2')) { vsAI = !vsAI; s = Sim.makeState(null, lvOpt()); ai = Sim.newAi(lv); }
+  if (!tutorial && pressed.has('F2')) { vsAI = !vsAI; s = Sim.makeState(null, lvOpt()); ai = Sim.newAi(lv); }
   if (building) { if (pressed.has('Escape')) { building = false; dk.style.display = 'none'; } }
   else if (menu) {
     if (lvPick) { const k = Object.keys(LV_KEYS).find(c => pressed.has(c)); if (k) { lv = LV_KEYS[k]; lvPick = false; openBuilder(true); } else if (pressed.has('Escape')) lvPick = false; }
+    else if (pressed.has('Digit0')) startTutorial();
     else if (pressed.has('Digit1')) lvPick = true; else if (pressed.has('Digit2')) openBuilder(false); else if (pressed.has('Digit3')) openBuilder(false, true);
   }
   else if (s.over) { if (pressed.has('Enter')) { menu = true; } }
   else if (pressed.has('Escape')) paused = !paused;
   else if (paused && pressed.has('Enter')) paused = false;
-  else if (paused && pressed.has('KeyR')) { paused = false; menu = true; }
-  else if (!menu && !paused) Sim.step(s, dt, readInp(KEYS.p1), vsAI ? Sim.aiInput(s, s.p2, ai) : readInp(KEYS.p2));
+  else if (paused && pressed.has('KeyR')) { paused = false; tutorial = null; menu = true; }
+  else if (!paused && tutorial) tutorialStep(dt);
+  else if (!paused) Sim.step(s, dt, readInp(KEYS.p1, vsAI ? KEYS.p2 : null), vsAI ? Sim.aiInput(s, s.p2, ai) : readInp(KEYS.p2));
   }
   for (const e of s.ev) { SFX[e]?.(); if (e === 'hit') shake = 14; }
   s.ev.length = 0;
@@ -474,11 +569,15 @@ function draw() {
   if (!hudCv) buildHud();
   g.drawImage(hudCv, 0, 0);
   g.save(); g.shadowColor = '#6aa8ff'; g.shadowBlur = 12;
-  txt(`${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}`, 640, 30, 30, '#fff', 'center', true); g.restore();
-  if (net) txt('온라인 대전   Esc: 나가기   카드: 슬롯 키(1~7) 한 번=선택, 한 번 더=발동   재구성: 8   명상: 9', 640, 62, 13, '#7d84b8', 'center'); else
+  txt(tutorial ? '연습' : `${Math.floor(s.t / 60)}:${String(Math.ceil(s.t % 60) % 60).padStart(2, '0')}`, 640, 30, 30, '#fff', 'center', true); g.restore();
+  if (tutorial) txt('튜토리얼   ·   추천 덱   ·   Esc: 일시정지', 640, 62, 14, '#c4bdff', 'center');
+  else if (net) txt('온라인 대전   Esc: 나가기   카드: 슬롯 키(1~7) 한 번=선택, 한 번 더=발동   재구성: 8   명상: 9', 640, 62, 13, '#7d84b8', 'center'); else
   txt('F2: ' + (vsAI ? 'AI 대전 · ' + Sim.LEVELS[lv].name : '로컬 2인') + '   Esc: 일시정지   카드: 슬롯 키 한 번=선택, 한 번 더=발동', 640, 62, 13, '#7d84b8', 'center');
-  txt(net ? (net.side === 'p1' ? '이동: 방향키 (↑←↓→)  카드: 1~7 · 8 재구성 · 9 명상' : '상대') : '이동: 방향키 (↑←↓→)  카드: 1~7 · 8 재구성 · 9 명상', 20, 63, 13, '#c58ab0', 'left');
-  txt(net ? (net.side === 'p2' ? '이동: 방향키 (↑←↓→)  카드: 1~7 · 8 재구성 · 9 명상' : '상대') : '이동: ' + (vsAI ? 'AI' : 'WASD  카드: V B N M , . / · E 재구성 · / 명상'), 1260, 63, 13, '#86b8cc', 'right');
+  const p1Help = '이동: 방향키 (↑←↓→)  카드: 1~7 · 8 재구성 · 9 명상';
+  const solo = !net && vsAI;
+  txt(solo ? '이동: 방향키 또는 WASD  카드: 1~6 또는 V B N M , .' : net && net.side !== 'p1' ? '상대' : p1Help, 20, 63, 13, '#c58ab0', 'left');
+  if (tutorial) txt('명상: 9 또는 /   ·   덱이 비면 마나를 써서 자동 재구성', 1260, 63, 13, '#86b8cc', 'right');
+  else txt(solo ? '재구성: 8 또는 E   명상: 9 또는 /' : net ? (net.side === 'p2' ? p1Help : '상대') : '이동: WASD  카드: V B N M , . / · E 재구성 · / 명상', 1260, 63, 13, '#86b8cc', 'right');
   topInfo(s.p1, false); topInfo(s.p2, true);
   for (const p of [s.p1, s.p2]) {
     let x = p.id === 'p1' ? 20 : 1260 - 80;
@@ -513,8 +612,9 @@ function draw() {
     if (net.ls.waiting && net.ls.waitT > 0.3 && !s.over) txt('상대 입력 대기 중…', 640, 300, 28, '#fff', 'center', true);
     if (net.ask) dim(0.7, '경기를 나갈까요?', ['Enter: 나가기 (기권패)', 'Esc: 계속 (경기는 계속 진행 중)']);
   }
+  if (tutorial && !paused) drawTutorial();
   if (paused) dim(0.7, '일시정지', ['Enter: 이어하기', 'R: 모드 선택(다시 시작)']);
-  if (menu) lvPick ? dim(0.8, '난이도 선택', ['1: 보통', '2: 어려움', '3: 지옥 (AI 마나 2배)', 'Esc: 뒤로']) : dim(0.8, '모드 선택', ['1: AI 대전 (P2=AI)', '2: 로컬 2인', '3: 온라인 대전']);
+  if (menu) lvPick ? dim(0.8, '난이도 선택', ['1: 보통', '2: 어려움', '3: 지옥 (AI 마나 2배)', 'Esc: 뒤로']) : dim(0.8, '모드 선택', ['1: AI 대전 (P2=AI)', '2: 로컬 2인', '3: 온라인 대전', '0: 튜토리얼 (추천 덱)']);
   g.restore();
 }
 
@@ -578,8 +678,17 @@ function hand(p, k, x0, hidden) { // hidden: 온라인 상대 손패(장수만 �
     if (c) drawCard(x, Y, Wc, H, c, { dim });
     else if (back) { rr(g, x, Y, Wc, H, 8); g.fillStyle = `rgba(${N.rgb},.18)`; g.fill(); g.strokeStyle = N.c; g.lineWidth = 1.5; g.stroke(); txt('?', x + Wc / 2, Y + H / 2, 28, N.core, 'center', true); }
     else empty(x, Y, Wc, H);
+    if (tutorial === 'select' && p === s.p1 && i === 0) {
+      rr(g, x - 2, Y - 2, Wc + 4, H + 4, 10); neon(g, '#aa9aff', '#fff', 3, 14);
+    }
     if (i === sel) { const bc = p.fail > 0 ? '#ff3b3b' : '#ffd84a'; g.save(); rr(g, x - 1, Y - 1, Wc + 2, H + 2, 9); g.shadowColor = bc; g.shadowBlur = 14; g.strokeStyle = bc; g.lineWidth = 3; g.stroke(); g.restore(); }
-    if (!hidden) { rr(g, x + Wc - 18, Y + 3, 15, 14, 4); g.fillStyle = 'rgba(0,0,0,.55)'; g.fill(); txt(label(k.slots[i]), x + Wc - 10.5, Y + 10, 10, '#e6e8ff', 'center', true); }
+    if (!hidden) {
+      const dual = !net && vsAI && p === s.p1 && i < C.HAND;
+      const key = label(k.slots[i]) + (dual ? '/' + label(KEYS.p2.slots[i]) : '');
+      const w = dual ? 26 : 15;
+      rr(g, x + Wc - w - 3, Y + 3, w, 14, 4); g.fillStyle = 'rgba(0,0,0,.55)'; g.fill();
+      txt(key, x + Wc - 3 - w / 2, Y + 10, 10, '#e6e8ff', 'center', true);
+    }
   }
   if (sel >= 0 && sel < p.hand.length) { // 선택 카드 설명: (i) 아이콘 + 폭에 맞춰 줄바꿈(최대 2줄, 넘치면 3줄로 작게)
     const c = Sim.Cards[p.hand[sel]], t = `${c.name}: ${c.kind === 'trap' ? '함정: ' : ''}${c.fx}`, tx = x0 + 24, tw = full - 30;
@@ -595,7 +704,7 @@ function hand(p, k, x0, hidden) { // hidden: 온라인 상대 손패(장수만 �
 // ── 치트 창: ` (백틱)로 열기/닫기. 열려 있어도 게임은 계속 진행 ──
 let cheatOpen = false;
 const ch = document.getElementById('cheat');
-function toggleCheat() { if (net) return; /* 온라인에선 치트 금지(상태 어긋남) */ cheatOpen = !cheatOpen; ch.style.display = cheatOpen ? 'block' : 'none'; held.clear(); if (cheatOpen) document.activeElement.blur(); }
+function toggleCheat() { if (net || tutorial) return; /* 온라인 동기화와 실습 순서 유지 */ cheatOpen = !cheatOpen; ch.style.display = cheatOpen ? 'block' : 'none'; held.clear(); if (cheatOpen) document.activeElement.blur(); }
 const opts = Object.keys(Sim.Cards).map(id => `<option value="${id}">${id} ${Sim.Cards[id].name}</option>`).join('');
 ch.innerHTML = '<b>치트 (` 로 닫기)</b><br>' + ['p1', 'p2'].map(id => `${id.toUpperCase()}: <button data-a="mana" data-p="${id}">마나 가득</button> <button data-a="life" data-p="${id}">생명+1</button> <button data-a="dmg" data-p="${id}">생명-1</button> <button data-a="inv" data-p="${id}">무적 10초</button> <select id="c_${id}">${opts}</select> <button data-a="give" data-p="${id}">핸드에 지급</button> <button data-a="play" data-p="${id}">즉시 발동</button><br>`).join('') +
   '<button data-a="time">+30초</button> <button data-a="clear">탄 전부 제거</button>';

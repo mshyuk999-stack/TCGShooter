@@ -47,7 +47,7 @@
   const later = (s, d, f) => s.q.push({ at: s.el + d, f, cur: s.cur });
 
   function makeState(decks, opts) { // decks = { p1: [id..], p2: [id..] } (없으면 전 카드), opts.manaX = { p2: 2 } (마나 회복 배율), opts.seed = 정수(온라인: 두 PC가 같은 난수열)
-    const s = { rng: opts && opts.seed != null ? mulberry(opts.seed) : Math.random, t: C.TIME, el: 0, q: [], pool: [], free: [], active: 0, spawned: 0, ser: 0, cur: 0, over: false, result: null,
+    const s = { practice: !!(opts && opts.practice), rng: opts && opts.seed != null ? mulberry(opts.seed) : Math.random, t: C.TIME, el: 0, q: [], pool: [], free: [], active: 0, spawned: 0, ser: 0, cur: 0, over: false, result: null,
       zones: [], fxs: [], notes: [], pops: [], vfxs: [], smokes: [], ev: [], half: new Map(), cuts: new Map() };
     for (let i = 0; i < C.MAX_BULLETS; i++) s.pool.push({ i, active: false, x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, ttl: Infinity, home: 0, r: C.BULLET_R, age: 0, cutD: 0, cutX: 0, t0: 0, sl: 0, sm: 0, owner: '', upd: null });
     for (let i = C.MAX_BULLETS - 1; i >= 0; i--) s.free.push(i);
@@ -248,7 +248,7 @@
     s.cur = ++s.ser;
     if (ts.includes('T06')) s.half.set(s.cur, 0);
     if (!ts.includes('T05')) {
-      const m = mult(s.el), bullet = c.kind === 'atk' && !c.zone, twice = bullet && p.boost;
+      const m = s.practice ? 1 : mult(s.el), bullet = c.kind === 'atk' && !c.zone, twice = bullet && p.boost;
       if (twice) p.boost = false;
       if (c.kind !== 'trap') fire(s, id, p, m, inp, twice); else muzzle(s, id, p);
       if (bullet && p.copy && id !== 'A14') { // A14는 상대 둘레 링이라 뒤쪽 복사 불가(복사본이 중앙선 컷에 전부 지워졌음) → 버프 유지
@@ -271,8 +271,10 @@
   function step(s, dt, inp1, inp2) {
     if (s.over) return;
     rand = s.rng;
-    const rate = s.el < 60 ? 0.5 : 1;
-    s.t = Math.max(0, s.t - dt); s.el += dt;
+    // 연습에서는 효과와 탄의 시간만 흐르고 경기 제한 시간과 후반 보정은 적용하지 않는다.
+    const rate = s.practice || s.el < 60 ? 0.5 : 1;
+    if (!s.practice) s.t = Math.max(0, s.t - dt);
+    s.el += dt;
     const live = a => a.filter(z => z.until > s.el);
     s.zones = live(s.zones); s.fxs = live(s.fxs); s.notes = live(s.notes); s.pops = live(s.pops);
     for (let qi = 0; qi < s.q.length; qi++) { const e = s.q[qi]; if (e.at <= s.el) { s.cur = e.cur; e.f(); } }
